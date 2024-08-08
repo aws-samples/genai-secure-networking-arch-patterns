@@ -1,0 +1,46 @@
+Parameters:
+  SourceAccountId:
+    Type: String
+    Description: The AWS Account ID that should be allowed to assume the cross-account role
+  RoleName:
+    Type: String
+    Description: The name of the cross-account role to create
+    Default: LLMProxyCrossAcctRole
+
+Resources:
+
+  CrossAccountRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Ref RoleName
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS:
+                !Sub 'arn:aws:iam::${SourceAccountId}:root'
+            Action:
+              - 'sts:AssumeRole'
+      ManagedPolicyArns:
+        - !Ref CrossAccountRolePolicy
+
+  CrossAccountRolePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Action:
+              - 'bedrock:InvokeModel'
+              - 'bedrock:InvokeModelWithResponseStream'
+            Resource: !Sub "arn:aws:bedrock:*::foundation-model/*"
+
+Outputs:
+  CrossAccountRoleArn:
+    Value: !GetAtt CrossAccountRole.Arn
+    Description: The ARN of the cross-account role
+  CrossAccountRoleName:
+    Value: !Ref RoleName
+    Description: The Name of the cross-account role
