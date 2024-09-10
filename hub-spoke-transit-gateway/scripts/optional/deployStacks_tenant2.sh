@@ -3,8 +3,8 @@
 # Load the variables from the setenv.sh file
 source ../setenv.sh
 
-USER_EMAIL="penmen+tenant2@amazon.com"
-PASSWORD="Welcome1234#"
+USER_EMAIL="<user email for tenant2>"
+PASSWORD="<password for tenant2>"
 TENANT="tenant2"
 
 
@@ -25,6 +25,7 @@ deployTenant2Stack() {
     echo "Waiting for the Spoke2 Stack to be created..."
     aws cloudformation wait stack-create-complete --stack-name "$spoke2_stack_id" --profile "$SPOKE2_PROFILE"
     echo "Spoke2 Stack creation completed."
+    echo ""
 }
 
 # Function to share the Transit Gateway with another tenant
@@ -53,10 +54,7 @@ shareTGWwithTenant2() {
     done
 
     echo "Completed associating Transit Gateway resource share between Hub account account $HUB_ACCOUNT_NUMBER and tenant 2 account $SPOKE2_ACCOUNT_NUMBER"
-
-    #TGWResourceShareArn
-    #aws --profile $HUB_PROFILE ram create-resource-share --name "TransitGatewayShare" --resource-arns arn:aws:ec2:region:account-id:transit-gateway/tgw-xxxxxxxx --principals $SPOKE2_ACCOUNT_NUMBER --allow-external-principals
-
+    echo ""
 }    
 
 # Function to update routes between provider VPC in hub account and Spoke2 VPC
@@ -74,6 +72,7 @@ updateRoutesforTenant2(){
     aws --profile $SPOKE2_PROFILE ec2 create-route --route-table-id $SPOKE_PRIVATE_ROUTE_TABLE_2 --destination-cidr-block 10.0.0.0/8 --transit-gateway-id $TGWID
 
     echo "Completed Updating route tables in $SPOKE2_ACCOUNT_NUMBER - Routing requests to 10.0.0.0/8 to TGW"
+    echo ""
 }
 
 # Function to create a Transit Gateway attachment for tenant2 in the Spoke2 VPC
@@ -100,6 +99,7 @@ createTGWAttachmentforTenant2() {
     done
 
     echo "Completed creating Transit Gateway Attachment in Spoke2 VPC"
+    echo ""
 }
 
 # Function to add a tenant mapping for tenant2 in the Spoke2 VPC
@@ -123,6 +123,7 @@ addTenantMappingforTenant2() {
     db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DYNAMODB_MAPPING_TABLE" --key '{"tenant_id": {"S": "tenant2"}}' --return-consumed-capacity TOTAL)
 
     echo "Inserted mapping: $db_get_response"
+    echo ""
 }
 
 # Function to create a Cognito user for tenant2
@@ -137,6 +138,7 @@ createCognitoUserforTenant2() {
     aws --profile $HUB_PROFILE cognito-idp admin-set-user-password --user-pool-id $USERPOOL_ID --username $USER_EMAIL --password $PASSWORD --permanent
 
     echo "Completed creating user $USER_EMAIL in userpool $USERPOOL_ID"
+    echo ""
 }
 
 # Function to deploy the Spoke2 Stack for Tenant2
@@ -161,10 +163,11 @@ deployHubResourcesForTenant2() {
     else
         echo "Optional resources in Hub Stack deployment completed."
     fi
+    echo ""
 }
 
-
-# Call the deployTenant2Stack function
+echo "Deploying resources in the common hub account and a dedicated stack account for Tenant2"
+echo ""
 deployTenant2Stack
 shareTGWwithTenant2
 createTGWAttachmentforTenant2
@@ -172,3 +175,4 @@ updateRoutesforTenant2
 addTenantMappingforTenant2
 createCognitoUserforTenant2
 deployHubResourcesForTenant2
+echo "Completed deploying resources for Tenant2"

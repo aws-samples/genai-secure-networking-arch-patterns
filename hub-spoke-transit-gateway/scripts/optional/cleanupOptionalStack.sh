@@ -60,15 +60,18 @@ deleteTGWAttachmentForTenant2() {
 }
 
 deleteHTTPSListener() {
+    echo "Deleting HTTPS listener"
     # Get the required variables
     LOAD_BALANCER_ARN=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`ALBArn`].OutputValue' --output text)
     if [ -z "$LOAD_BALANCER_ARN" ]; then
         echo "Error: LOAD_BALANCER_ARN not found"
+        return 1
     fi
 
     LISTENER_ARN=$(aws --profile $HUB_PROFILE elbv2 describe-listeners --load-balancer-arn "$LOAD_BALANCER_ARN" --query 'Listeners[?Protocol==`HTTPS`].ListenerArn' --output text)
     if [ -z "$LISTENER_ARN" ]; then
         echo "Error: HTTPS listener does not exist. Nothing to delete"
+        return 1
     fi
 
     echo "Deleting the HTTPS listener: $LISTENER_ARN"
@@ -81,12 +84,13 @@ deleteHTTPSListener() {
         echo "HTTPS listener deleted: $LISTENER_ARN"
     else
         echo "Error deleting HTTPS listener"
+        return 1
     fi
-
-
 }
 
+echo "This script will delete any optional resources created. These can include the HTTPS listener, the Transit Gateway VPC Attachments and CloudFormation stacks"
 deleteHTTPSListener
 deleteTGWAttachmentForTenant2
 deleteSpokeResourcesForTenant2
 deleteHubResourcesForTenant2
+echo "Optional stack cleanup completed!"

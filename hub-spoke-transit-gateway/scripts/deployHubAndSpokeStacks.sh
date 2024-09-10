@@ -10,6 +10,7 @@ createLambdaLayerBucket() {
     aws --profile "$HUB_PROFILE" s3 mb "s3://$ARTIFACT_BUCKET_NAME" --profile "$HUB_PROFILE"
     aws --profile "$HUB_PROFILE" s3 cp ../layer/jwt_lambda_layer.zip s3://${ARTIFACT_BUCKET_NAME}/layer/
     echo "Copied lambda layer package to s3://${ARTIFACT_BUCKET_NAME}/layer"
+    echo ""
 }
 
 
@@ -31,6 +32,7 @@ deployHubStack(){
     echo "Waiting for the Hub Stack to be created..."
     aws cloudformation wait stack-create-complete --stack-name "$hub_stack_id" --profile "$HUB_PROFILE"
     echo "Hub Stack creation completed."
+    echo ""
 }
 
 # Deploy the Spoke Stack
@@ -50,8 +52,12 @@ deployTenant1Stack(){
     echo "Waiting for the Spoke Stack to be created..."
     aws cloudformation wait stack-create-complete --stack-name "$spoke_stack_id" --profile "$SPOKE_PROFILE"
     echo "Spoke Stack creation completed."
+    echo ""
 }
 
+echo "Deploying Hub and Spoke Stacks"
+echo ""
 createLambdaLayerBucket
 deployHubStack
 deployTenant1Stack
+echo "Completed deploying Hub and Spoke Stacks"

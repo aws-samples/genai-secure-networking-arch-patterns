@@ -15,7 +15,8 @@ deleteHubResources() {
     aws cloudformation wait stack-delete-complete \
         --stack-name "$HUB_STACK_NAME" \
         --profile "$HUB_PROFILE"
-    echo "Deleted optional resources in the Hub account"
+    echo "Deleted core resources in the Hub account"
+    echo ""
 }
 
 deleteSpokeResources() {
@@ -30,7 +31,8 @@ deleteSpokeResources() {
     aws cloudformation wait stack-delete-complete \
         --stack-name "$SPOKE_STACK_NAME" \
         --profile "$SPOKE_PROFILE"
-    echo "Delete resources for Tenant1 in the Spoke1 account"    
+    echo "Deleted resources for Tenant1 in the Spoke1 account"    
+    echo ""
 }
 
 deleteTGWAttachment() {
@@ -40,7 +42,10 @@ deleteTGWAttachment() {
 
     # Get the transit gateway attachment ID
     TRANSIT_GATEWAY_ATTACHMENT_ID=$(aws --profile $SPOKE_PROFILE ec2 describe-transit-gateway-vpc-attachments --filters "Name=transit-gateway-id,Values=$TRANSIT_GATEWAY_ID" --query 'TransitGatewayVpcAttachments[0].TransitGatewayAttachmentId' --output text)
-
+    if [ -z "$TRANSIT_GATEWAY_ATTACHMENT_ID" ] || [ "$TRANSIT_GATEWAY_ATTACHMENT_ID" == "None" ]; then
+        echo "VPC TGW Attachment does not exist in spoke account. Nothing to delete"
+        return 1
+    fi
     # Delete the transit gateway attachment
     aws --profile $SPOKE_PROFILE ec2 delete-transit-gateway-vpc-attachment --transit-gateway-attachment-id $TRANSIT_GATEWAY_ATTACHMENT_ID
 
@@ -56,6 +61,7 @@ deleteTGWAttachment() {
             sleep 30
         fi
     done
+    echo ""
 }
 
 deleteLambdaLayerBucket(){
@@ -71,8 +77,12 @@ deleteLambdaLayerBucket(){
     # Delete the bucket
     aws --profile "$HUB_PROFILE" s3 rb "s3://$ARTIFACT_BUCKET_NAME" --force
     echo "Cleanup and deletion of lambda layer bucket completed"    
+    echo ""
 }
 
+
+echo "Deleting all resources created in the hub and spoke accounts."
+echo ""
 deleteTGWAttachment
 deleteSpokeResources
 deleteHubResources

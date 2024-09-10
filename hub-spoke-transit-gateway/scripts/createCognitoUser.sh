@@ -3,8 +3,8 @@
 # Load the variables from the setenv.sh file
 source setenv.sh
 
-USER_EMAIL="penmen+tenant1@amazon.com"
-PASSWORD="Welcome1234#"
+USER_EMAIL="<user_email>"
+PASSWORD="<password>"
 TENANT="tenant1"
 
 # Get Cognito userpool id from Hub Stack

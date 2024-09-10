@@ -5,8 +5,6 @@ source ../setenv.sh
 
 #Specify the SSL certificate ARN for the HTTPS listener in the HUB account
 #SSL_CERTIFICATE_ARN="arn:aws:acm:region:account-id:certificate/1234567890ab-cdef-ghij-klmn-opqrstuvwxyz"
-SSL_CERTIFICATE_ARN="arn:aws:acm:us-east-1:882641078759:certificate/b0b0013c-1af5-4f47-9ce4-dce434118314"
-
 
 # Get the required variables
 LOAD_BALANCER_ARN=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`ALBArn`].OutputValue' --output text)
