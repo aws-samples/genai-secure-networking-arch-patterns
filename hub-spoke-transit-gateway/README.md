@@ -1,73 +1,234 @@
-# Hub and Spoke Architecture using Transit Gateway
+# Scale generative AI use cases, Part 1: Hub and spoke architecture using AWS Transit Gateway
 
-This repository and accompaning blog post demonstrate how to implement a hub and spoke architecture for serving LLM requests using Transit Gateway
+This repository contains the implementation code and deployment instructions for the architecture described in the AWS blog post series "Scale generative AI use cases with Hub and spoke architecture". Specifically, this folder corresponds to Part 1 of the series, which focuses on using AWS Transit Gateway for cross-account interoperability.
 
-![Hub and Spoke Architecture](GenAI-Arch-Patterns-Hub-and-Spoke-TGW-Part1.png)
+
+![Hub and Spoke Architecture](./img/GenAI-Arch-Patterns-Hub-and-Spoke-TGW-Part1.png)
+
+## Table of Contents
+1. [Introduction](#introduction)
+2. [Prerequisites](#prerequisites)
+3. [Deployment Steps](#deployment-steps)
+   - [Initial Setup](#initial-setup)
+   - [Core Deployment](#core-deployment)
+   - [Validation](#validation)
+   - [Optional Steps](#optional-steps)
+4. [Cleanup](#cleanup)
+
+## Introduction
+
+As organizations scale their generative AI use cases across teams, lines of business, and SaaS consumers, they face challenges in abstracting and reusing common concerns such as multi-tenancy, isolation, authentication, authorization, secure networking, and more. This project demonstrates a hub and spoke architecture pattern that addresses these challenges, providing a scalable and secure foundation for deploying generative AI systems across multiple accounts.
+
+The architecture showcased here features:
+
+- A centralized hub account for platform abstractions and shared services
+- Tenant-specific spoke accounts for isolated workloads
+- AWS Transit Gateway for secure cross-account(VPC) connectivity
+- Integration with Amazon Bedrock for accessing large language models (LLMs)
+- Multi-tenant support with secure routing based on user authentication
+
+Refer to the blog post for architecture overview and design considerations.
+
+## Prerequisites
+
+### For Core Deployment
+- Two AWS accounts: one hub account and one spoke account
+- AWS CLI installed and configured
+- Access to the `amazon.titan-text-lite-v1` model in the spoke account
+- An existing Amazon EC2 key pair
+
+### For Optional Deployment
+The steps in the optional deployment demonstrate the process of onboarding new tenants and configuring an HTTPS listener for the ALB.
+- A third AWS account (for the second tenant)
+- Access to the `anthropic.claude-3-haiku-20240307-v1:0` model in the third account
+- A domain name with updateable records or a way to verify domain ownership - For configuring the HTTPS listener on the ALB, a certificate is needed which in turn needs a way to validate domain ownership
 
 ## Deployment Steps
-The deployment consists of 3 sections
-1.  Deploy resources and configure connectivity between hub and spoke accounts
-2.  Validate connectivity from the client application in the hub account to the Bedrock model in the spoke account.
-3. Optional Steps
-    1.  Deploy a 2nd tenant in a new spoke account. We will validate requests for a user belonging to tenant 2 are routed to a model in this 2nd spoke account. 
-    2.  Validate connectivity over a HTTPs endpoint. We will configure a HTTPS listener for the ALB and demonstrate how the client application can connect to the HTTPS listener
 
-For detailed instructions and screenshots, refer to the blog post.
+### Initial Setup
 
-### Initial setup for deployment 
-1. Setup AWS CLI profiles for "hub-account" and "spoke-account"
-2. Change directory to `genai-secure-patterns/hub-spoke-transit-gateway/scripts`
-3. Update `setenv.sh`. Set SPOKE_ACCOUNT_NUMBER, HUB_ACCOUNT_NUMBER, KEY_PAIR_NAME variables
+1. Set up AWS CLI profiles for "hub-account" and "spoke-account"
+2. Clone the repository:
 
-### 1. Deploy resources and configure connectivity between hub and spoke accounts.
-1. Deploy stacks `./deployHubAndSpokeStacks.sh`
-5. Accept Transit Gateway sharing in spoke account `./acceptResourceShare.sh`
-6. Create a VPC Transit Gateway attachment in the spoke account `./createTGWAttachment.sh`
-7. Update routing tables to allow ingress and egress traffic between the provider hub VPC and spoke VPC `./updateRoutesToTGW.sh`
-8. Insert a mapping record in a DynamoDB table `./addTenantMapping.sh`
-9. Retrieve the public keys used to sign the Cognito JWT and save to an SSM Parameter `./addCognitoKeys.sh`
-10. Create a Cognito user and add the associated tenant ID to the user’s attribute `./createCognitoUser.sh`
+   ```bash
+   git clone git@github.com:aws-samples/genai-secure-networking-arch-patterns.git
+   cd genai-secure-patterns/hub-spoke-transit-gateway/scripts
+   ```
 
-### 2. Validate connectivity from client application in the hub account to the bedrock model in the tenant account
-1. SSH into the EC2 instance in the Hub account
-2. Clone the repository to a directory.
-3. Setup the Streamlit environment and run the application.
-```
-cd genai-secure-patterns/hub-spoke-transit-gateway/streamlit
-source ./setup-streamlit-env.sh
-streamlit run invokeBedrockBackend.py
-```
 
-4. Launch a browser and navigate to the “External URL” of the streamlit application
-5. Login using the credentials of the Cognito user created in Section 1.
-6. Ask the model a question.
-7. Check the bedrock model invocation logs in the spoke account to validate the request was serviced in the spoke account.
 
-### 3.a Optional steps – Configure resources for a 2nd tenant.
-1. Setup AWS CLI profiles for "spoke2-account"
-1. Update variables in `genai-secure-patterns/hub-spoke-transit-gateway/scripts/setenv.sh`. Set SPOKE2_ACCOUNT_NUMBER, SPOKE2_PROFILE variables
-1. Set USER_EMAIL and PASSWORD variables for a 2nd user in `genai-secure-patterns/hub-spoke-transit-gateway/scripts/optional/deployStacks_tenant2.sh`
-1. Change directory to `genai-secure-patterns/hub-spoke-transit-gateway/scripts/optional`
-1. Deploy stacks and update configurations. Run `./deployStacks_tenant2.sh`. This script encapsulates all the steps executed in multiple scripts from Section 1.
-1. Repeat steps from Section 2 to validate the invocation for the user with tenant2 association. 
+3. Update `setenv.sh` with your account details and key pair name:
 
-### 3.b Optional steps – Configure a HTTPS listener for the ALB.
-1.	In the hub account, request a public certificate for the domain using ACM. Ensure the certificate enters an “Issued” status. If you already have a certificate for the domain, import the certificate.
-2.  Edit `createHTTPSListener.sh` to update the placeholder for `SSL_CERTIFICATE_ARN` variable.
-3.  Run `./createHTTPSListener.sh`
-4.  Update the relevant DNS record of the domain name to point to the DNS name of the ALB.
-5.  Validate HTTPS connectivity by passing the domain name as an argument to the Streamlit application
-```
-cd genai-secure-patterns/hub-spoke-transit-gateway/streamlit
-source ./setup-streamlit-env.sh
-streamlit run invokeBedrockBackend.py -- --ALBEndpoint <https://subdomain.your_domain.net>
-```
+    ```bash
+    #!/bin/bash
 
-### 3. Cleanup
-Cleanup resources created for optional stack. Run this cleanup script if you have run steps from Section 3a or Section 3b
-1.  Change directory `cd genai-secure-patterns/hub-spoke-transit-gateway/scripts/optional`.
-2.	Run cleanup script `./cleanupOptionalStack.sh`
+    # Set the profile names
+    SPOKE_PROFILE="spoke-account"
+    HUB_PROFILE="hub-account"
 
-Cleanup main stack deployed in Section 1 and Section 2
-1.  Change directory `cd genai-secure-patterns/hub-spoke-transit-gateway/scripts`.
-2.	Run cleanup script `./cleanup.sh`
+    # Set the stack names
+    SPOKE_STACK_NAME="TGW-GenAI-Spoke-Stack"
+    HUB_STACK_NAME="TGW-GenAI-Hub-Stack"
+
+    # Set the parameter values
+    # SPOKE_ACCOUNT_NUMBER="<spoke_account_number>"
+    # HUB_ACCOUNT_NUMBER="<hub_account_number>"
+    # KEY_PAIR_NAME="<key_pair>"
+    TENANT1_MODEL="amazon.titan-text-lite-v1"
+    ```
+
+### Core Deployment
+
+1. Deploy stacks:
+    ```bash
+    ./deployHubAndSpokeStacks.sh
+    ```
+   This script deploys the consumer and provider VPCs, Transit Gateway, ALB, Lambda function, Amazon Cognito user pool, and other resources in the hub account and spoke accounts.
+![Hub stack deployment](./img/core-deploy-hub-stack.png)
+![Spoke stack deployment](./img/core-deploy-spoke-stack.png)
+
+2. Configure Hub-Spoke connectivity using Transit Gateway: 
+ 
+    ```bash
+    ./acceptResourceShare.sh
+    ./createTGWAttachment.sh
+    ./updateRoutesToTGW.sh
+    ```
+    These scripts accept the resource share invitation, create TGW attachments, and update routes to use the Transit Gateway.
+
+3. Set up tenant mapping and authentication:
+    ```bash
+    ./addTenantMapping.sh
+    ```
+    This script creates tenant ID to spoke account mapping.
+    
+    ![Tenant1 mapping](./img/tenant1-mapping.png)
+
+4. Store Cognito public keys in SSM Parameter store:
+    ```bash
+    ./addCognitoKeys.sh
+    ```
+
+    This script downloads and stores the Cognito JSON Web Key Set (JWKS) for [token validation](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html)
+
+5. Create user in the Cognito userpool for tenant1:
+    Edit the `createCognitoUser.sh` script to add USER_EMAIL and PASSWORD variables, then run:
+    ```bash
+    ./createCognitoUser.sh
+    ```
+    ![Customer user attribute Tenant Id](./img/user-attribute-tenantId.png)
+
+### Validation
+In this section we valdiate connectivity from a test application in the hub account to the Bedrock model in the spoke account.
+
+1. SSH into the EC2 instance in the hub account
+2. Set up and run the Streamlit application:
+
+    ```bash     
+    #Install the git client:
+    sudo yum install git -y
+
+    #Clone the GitHub repository:
+    git clone git@github.com:aws-samples/genai-secure-networking-arch-patterns.git
+
+    cd genai-secure-patterns/hub-spoke-transit-gateway/streamlit
+    source ./setup-streamlit-env.sh
+
+    #Launch application
+    streamlit run invokeBedrockBackend.py
+    ```
+    
+3. Access the application via browser and test with the created user
+
+    ![Validation](./img/user1-validation.png)
+
+### Optional Steps
+In this section, we provide optional instructions to deploy this architecture to a second spoke account for another tenant, and deploy an HTTPS listener for the ALB. Make sure you have reviewed the pre-requistes for these optional steps before proceeding
+
+#### 1. Adding a Second Tenant
+
+1. Update `setenv.sh` with second spoke account details
+
+    ```bash
+    #!/bin/bash
+    …..
+    ..
+    SPOKE2_PROFILE="<spoke2_account_number>"
+    SPOKE2_STACK_NAME="TGW-GenAI-Spoke2-Stack"
+    SPOKE2_ACCOUNT_NUMBER="<spoke2_account_number>"
+    HUB_OPTIONAL_STACK_NAME="TGW-GenAI-Hub-Optional-Stack"
+    TENANT2_MODEL="anthropic.claude-3-haiku-20240307-v1:0"
+
+    ```
+
+2.	Change the directory to optional:
+
+    ```bash
+    cd genai-secure-networking-arch-patterns/hub-spoke-transit-gateway/scripts/optional
+    ```
+
+3. Edit `deployStacks_tenant2.sh` with credentials for tenant2:
+
+    ```bash
+    USER_EMAIL="<user email for tenant2>"
+    PASSWORD="<password for tenant2>"
+    TENANT="tenant2"
+    ```
+
+4.	Deploy the stack:
+    ```bash
+    ./deployStacks_tenant2.sh
+    ```
+
+    This script performs all the deployment and configurations using one single script as opposed to running multiple scripts, as described in the earlier resource deployment section. These steps include updating the mapping details for tenant2 in the DynamoDB table, as shown in the following screenshot.
+
+    ![Tenants mapping](./img/tenant2-mapping.png)
+
+5. Validate routing to the 2nd spoke account.
+
+    ![Validation](./img/user2-validation.png)
+
+In this section, we have demonstrated how the requests from users belonging to two different tenants are routed from a central hub account to two different spoke accounts.
+
+#### 2. Configuring an HTTPS listener for the ALB
+
+In this section, we configure an HTTPS listener for the ALB in the hub account. This step needs a public certificate, which in turn needs a domain name that can be used to validate ownership. If these steps are not feasible, skip this section. We already validated connectivity using the ALB HTTP endpoint in a previous section. HTTP connectivity is not recommended for use in a production environment.
+
+1. Request an ACM certificate in the hub account
+2. Edit `createHTTPSListener.sh` with the SSL_CERTIFICATE_ARN
+3. Run the script:
+   ```bash
+   ./createHTTPSListener.sh
+   ```
+    ![https-listener](./img/https-listener.png)
+
+4. Update your domain's DNS record to point to the DNS name of the ALB.
+5. Test HTTPS connectivity. 
+
+    Follow the instructions from earlier to launch the Streamlit application, but pass the domain name as an argument:
+
+    Example : 
+    ```bash
+    streamlit run invokeBedrockBackend.py -- --ALBEndpoint https://subdomain.your_domain.com
+    ```
+
+    ![HTTPS Validation](./img/https-validation.png)
+
+In this section, we have shown how requests can be encrypted in transit between the client application and the ALB. All requests downstream to the ALB are encrypted in transit by default.
+## Cleanup
+
+1. For optional resources:
+
+    ```bash
+    cd genai-secure-patterns/hub-spoke-transit-gateway/scripts/optional
+    ./cleanupOptionalStack.sh
+    ```
+2. Manually delete the ACM certificate and the DNS record you created.
+
+3. For main stack:
+
+    ```bash   
+    cd genai-secure-patterns/hub-spoke-transit-gateway/scripts
+    ./cleanup.sh
+    ```
+   
