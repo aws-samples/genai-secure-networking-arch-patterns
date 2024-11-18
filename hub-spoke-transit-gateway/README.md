@@ -86,7 +86,7 @@ The steps in the optional deployment demonstrate the process of onboarding new t
    This script deploys the consumer and provider VPCs, Transit Gateway, ALB, Lambda function, Amazon Cognito user pool, and other resources in the hub account and spoke accounts.
 
     ![Hub stack deployment](./img/core-deploy-hub-stack.png)
-    
+
     ![Spoke stack deployment](./img/core-deploy-spoke-stack.png)
 
 2. Configure Hub-Spoke connectivity using Transit Gateway: 
@@ -121,7 +121,7 @@ The steps in the optional deployment demonstrate the process of onboarding new t
     ![Customer user attribute Tenant Id](./img/user-attribute-tenantId.png)
 
 ### Validation
-In this section we valdiate connectivity from a test application in the hub account to the Bedrock model in the spoke account.
+In this section we validate connectivity from a test application in the hub account to the Bedrock model in the spoke account.
 
 1. SSH into the EC2 instance in the hub account
 2. Set up and run the Streamlit application:
