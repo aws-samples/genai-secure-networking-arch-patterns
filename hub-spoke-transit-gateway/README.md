@@ -84,8 +84,10 @@ The steps in the optional deployment demonstrate the process of onboarding new t
     ./deployHubAndSpokeStacks.sh
     ```
    This script deploys the consumer and provider VPCs, Transit Gateway, ALB, Lambda function, Amazon Cognito user pool, and other resources in the hub account and spoke accounts.
-![Hub stack deployment](./img/core-deploy-hub-stack.png)
-![Spoke stack deployment](./img/core-deploy-spoke-stack.png)
+
+    ![Hub stack deployment](./img/core-deploy-hub-stack.png)
+    
+    ![Spoke stack deployment](./img/core-deploy-spoke-stack.png)
 
 2. Configure Hub-Spoke connectivity using Transit Gateway: 
  
