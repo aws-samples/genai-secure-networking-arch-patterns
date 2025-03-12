@@ -1,0 +1,18 @@
+[
+    {
+        "tenant_id": {
+          "S": "tenant1"
+        },
+        "account_id": {
+          "S": "687673817770"
+        }
+      },
+      {
+        "tenant_id": {
+          "S": "tenant2"
+        },
+        "account_id": {
+          "S": "229339455506"
+        }
+      }
+]

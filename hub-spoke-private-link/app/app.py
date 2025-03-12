@@ -19,17 +19,47 @@ app = Flask(__name__)
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 def get_jwks_keys():
-    
-    jwks_ssm_parameter = os.environ['JWKS_SSM_PARAMETER']
-    ssm_client = boto3.client('ssm', region_name=aws_region)
-    response = ssm_client.get_parameter(Name=jwks_ssm_parameter)
+    try:
+        jwks_ssm_parameter = os.environ.get('JWKS_SSM_PARAMETER')
+        if not jwks_ssm_parameter:
+            logging.error("JWKS_SSM_PARAMETER environment variable not set")
+            raise ValueError("JWKS_SSM_PARAMETER environment variable not set")
 
-    # Get the parameter value, convert to python dictionary and return keys
-    parameter_value_str = response['Parameter']['Value']
-    jwks = json.loads(parameter_value_str)
-    keys = jwks['keys']
-    
-    return keys
+        ssm_client = boto3.client('ssm', region_name=aws_region)
+        
+        logging.info(f"Retrieving JWKS from SSM parameter: {jwks_ssm_parameter}")
+        response = ssm_client.get_parameter(Name=jwks_ssm_parameter)
+        
+        if 'Parameter' not in response or 'Value' not in response['Parameter']:
+            logging.error(f"Invalid SSM parameter response: {response}")
+            raise ValueError("Invalid SSM parameter response")
+
+        parameter_value_str = response['Parameter']['Value']
+        
+        logging.debug(f"Retrieved JWKS value: {parameter_value_str}")
+        jwks = json.loads(parameter_value_str)
+        
+        if 'keys' not in jwks:
+            logging.error(f"No 'keys' found in JWKS: {jwks}")
+            raise ValueError("Invalid JWKS format - no 'keys' found")
+            
+        keys = jwks['keys']
+        if not keys:
+            logging.error("JWKS 'keys' array is empty")
+            raise ValueError("JWKS 'keys' array is empty")
+            
+        logging.info(f"Successfully retrieved {len(keys)} JWKS keys")
+        return keys
+
+    except ClientError as e:
+        logging.error(f"AWS SSM error: {str(e)}")
+        raise
+    except json.JSONDecodeError as e:
+        logging.error(f"Invalid JSON in SSM parameter: {str(e)}")
+        raise ValueError(f"Invalid JSON in SSM parameter: {str(e)}")
+    except Exception as e:
+        logging.error(f"Error retrieving JWKS keys: {str(e)}")
+        raise
 
 def validate_token(token):
 
@@ -43,9 +73,18 @@ def validate_token(token):
     # Get JWKS from SSM Parameter
     keys = get_jwks_keys()
     
+    if not keys:
+        logging.error("No JWKS keys available")
+        return False
+
     # get the kid from the headers prior to verification
     headers = jwt.get_unverified_headers(token)
+    if 'kid' not in headers:
+        logging.error("No 'kid' found in token headers")
+        return False
+        
     kid = headers['kid']
+    logging.debug(f"Token kid: {kid}")
 
     # search for the kid in the downloaded public keys
     key_index = -1
@@ -134,28 +173,40 @@ def assume_cross_account_role(account_id, role_name):
     except ClientError as e:
         raise(f"Error assuming role: {e}")
         
-
 @app.route('/', methods=['POST'])
 def make_aws_api_call():
+    tenant_id = None  # Initialize tenant_id
 
     # Extract the JWT token from the request
     try:
         token = request.headers.get('Authorization')
+        if not token:
+            return {"error": "No Authorization header present"}, 401
+        
         token = token.replace("Bearer ", "")
         claims = validate_token(token)
-        tenant_id = claims['custom:tenant_id']
+        if not claims:
+            return {"error": "Invalid token"}, 401
+            
+        tenant_id = claims.get('custom:tenant_id')
+        if not tenant_id:
+            return {"error": "No tenant ID found in token"}, 400
+            
     except Exception as e:
-        logging.error(e)
+        logging.error(f"Token validation error: {str(e)}")
+        return {"error": "Authentication failed"}, 401
 
-    # Extract the LLM prompt from the request body, example request body looks like below
-    '''
-    {
-        "prompt": "Your LLM prompt goes here",
-        "model": "bedrock/anthropic.claude-3-sonnet-20240229-v1:0"
-    }
-    '''
-    prompt = request.json.get('prompt')
-    model = request.json.get('model')
+    # Extract the LLM prompt from the request body
+    try:
+        prompt = request.json.get('prompt')
+        model = request.json.get('model')
+        
+        if not prompt or not model:
+            return {"error": "Missing prompt or model in request body"}, 400
+
+    except Exception as e:
+        logging.error(f"Request body parsing error: {str(e)}")
+        return {"error": "Invalid request body"}, 400
 
     # Look up the AWS account ID from the tenant mapping Dynamodb table
     try:
@@ -168,26 +219,34 @@ def make_aws_api_call():
         logging.error(f"Error processing request: {str(e)}")
         return {"error": str(e)}, 500
 
-    if aws_account_id is None:
-        return "No AWS Account Mapping for this tenant ID", 400
+    if not aws_account_id:
+        return {"error": "No AWS Account Mapping for this tenant ID"}, 400
 
     # Assume the role in the AWS account
-    bedrock_role = os.environ.get('BEDROCK_ROLE')
-    bedrock = assume_cross_account_role(aws_account_id, bedrock_role)
-
-    # Call litellm
     try:
+        bedrock_role = os.environ.get('BEDROCK_ROLE')
+        if not bedrock_role:
+            return {"error": "BEDROCK_ROLE environment variable not set"}, 500
+            
+        bedrock = assume_cross_account_role(aws_account_id, bedrock_role)
+
+        # Call litellm
         response = completion(
             model=model,
-            messages=[{ "content": prompt,"role": "user"}],
+            messages=[{"content": prompt, "role": "user"}],
             aws_bedrock_client=bedrock,
         )
-        response = (response['choices'][0]['message']['content'])
-        return response
+        return response['choices'][0]['message']['content']
+        
     except exceptions.PermissionDeniedError:
-        return f"You don't have access to model {model} in account {aws_account_id}", 403
-    except Exception as error:
-        raise error
+        return {"error": f"Access denied to model {model} in account {aws_account_id}"}, 403
+    except Exception as e:
+        logging.error(f"Error calling Bedrock: {str(e)}")
+        return {"error": str(e)}, 500
+
+@app.route('/', methods=['GET'])
+def health_check():
+    return {"status": "healthy123"}, 200
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)
