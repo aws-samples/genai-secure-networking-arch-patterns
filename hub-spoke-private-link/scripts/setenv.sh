@@ -9,8 +9,8 @@ SPOKE_STACK_NAME="PVLink-GenAI-Spoke-Stack"
 HUB_STACK_NAME="PVLink-GenAI-Hub-Stack"
 
 # Set the parameter values
-# SPOKE_ACCOUNT_NUMBER="<spoke_account_number>"
-# HUB_ACCOUNT_NUMBER="<hub_account_number>"
+SPOKE_ACCOUNT_NUMBER="053934963435"
+HUB_ACCOUNT_NUMBER="986112483391"
 # KEY_PAIR_NAME="<key_pair>"
 # TENANT1_MODEL="amazon.titan-text-lite-v1"
 

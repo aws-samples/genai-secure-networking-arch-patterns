@@ -147,6 +147,7 @@ deployHubStack() {
             --template-body file://../cloudformation/hubResources.yaml \
             --parameters \
                 ParameterKey=ECRImage,ParameterValue="${HUB_ECR_URI}:latest" \
+                ParameterKey=SpokeAccount,ParameterValue="$SPOKE_ACCOUNT_NUMBER" \
             --profile "$HUB_PROFILE" \
             --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM 2>"$temp_error_file"; then
             
@@ -178,6 +179,7 @@ deployHubStack() {
             --template-body file://../cloudformation/hubResources.yaml \
             --parameters \
                 ParameterKey=ECRImage,ParameterValue="${HUB_ECR_URI}:latest" \
+                ParameterKey=SpokeAccount,ParameterValue="$SPOKE_ACCOUNT_NUMBER" \
             --profile "$HUB_PROFILE" \
             --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM; then
             echo "Failed to create CloudFormation stack"

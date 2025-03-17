@@ -20,6 +20,9 @@ Parameters:
     Type: CommaDelimitedList
     Default: "use1-az2,use1-az4"
     Description: List of Availability Zone IDs for NLB deployment
+  SpokeAccount:
+    Type: String
+    AllowedPattern: '^[0-9]{12}$' 
 
 Resources:
 ## Cognito Resources ##
@@ -255,7 +258,65 @@ Resources:
       LoadBalancerArn: !Ref ApplicationLoadBalancer
       Port: 80
       Protocol: HTTP
-  
+
+  VPCLatticeSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group for VPC Lattice Resource Gateway
+      VpcId: !Ref VPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref VPCCidr
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref VPCCidr
+
+
+  ResourceGateway:
+    Type: AWS::VpcLattice::ResourceGateway
+    Properties:
+      Name: "latticegateway1"  # Simple alphanumeric name without special patterns
+      VpcIdentifier: !Ref VPC
+      SecurityGroupIds:
+        - !Ref VPCLatticeSecurityGroup
+      SubnetIds:
+        - !Ref PrivateSubnet1
+        - !Ref PrivateSubnet2
+
+  ResourceConfiguration:
+    Type: AWS::VpcLattice::ResourceConfiguration
+    Properties:
+      Name: "llmproxy-alb-config"
+      ResourceConfigurationType: "SINGLE"
+      PortRanges: 
+        - "1-65535"
+      ProtocolType: "TCP"
+      ResourceGatewayId: !Ref ResourceGateway
+      ResourceConfigurationDefinition:
+        DnsResource:
+          DomainName: !GetAtt ApplicationLoadBalancer.DNSName
+          IpAddressType: "IPV4"
+      Tags: 
+        - Key: Name
+          Value: llmproxy-alb-config
+
+  ResourceConfigurationShare:
+    Type: AWS::RAM::ResourceShare
+    Properties:
+      Name: "ResourceConfigShare-ResourceConfig"
+      ResourceArns: 
+        - !Ref ResourceConfiguration
+      Principals: 
+        - !Ref SpokeAccount
+      AllowExternalPrincipals: true
+      Tags:
+        - Key: Name
+          Value: ResourceConfigShare-ResourceConfig
+
+
   ApplicationTargetGroup:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties:
@@ -351,6 +412,10 @@ Resources:
           FromPort: 80
           ToPort: 80
           SourceSecurityGroupId: !Ref NLBSecurityGroup
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          SourceSecurityGroupId: !Ref VPCLatticeSecurityGroup          
       VpcId: !Ref VPC
 
   VPCEndpointSecurityGroup:
@@ -556,4 +621,6 @@ Outputs:
   JWKSSSMParameterName:
     Value: !Ref JWKSSSMParameter
     Description: The Name of the SSM Parameter to store the Cognito User Pool JWKS to validate JWT Tokens
-  
+  ResourceShareArn:
+    Description: "ARN of the RAM Resource Share"
+    Value: !Ref ResourceConfigurationShare

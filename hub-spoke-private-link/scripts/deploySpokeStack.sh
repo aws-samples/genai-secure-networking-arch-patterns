@@ -37,9 +37,28 @@ getHubStackOutputs() {
     echo ""
 }
 
+checkStackExists() {
+    aws cloudformation describe-stacks \
+        --stack-name "$SPOKE_STACK_NAME" \
+        --profile "$SPOKE_PROFILE" >/dev/null 2>&1
+    return $?
+}
+
 deployTenantStack() {
+    local stack_action
+    local wait_condition
     
-    aws cloudformation create-stack \
+    if checkStackExists; then
+        echo "Stack already exists. Updating stack..."
+        stack_action="update-stack"
+        wait_condition="stack-update-complete"
+    else
+        echo "Creating new stack..."
+        stack_action="create-stack"
+        wait_condition="stack-create-complete"
+    fi
+
+    aws cloudformation $stack_action \
         --stack-name "$SPOKE_STACK_NAME" \
         --template-body file://../cloudformation/tenantResources.yaml \
         --parameters "[
@@ -59,11 +78,15 @@ deployTenantStack() {
         --profile "$SPOKE_PROFILE" \
         --capabilities CAPABILITY_IAM CAPABILITY_NAMED_IAM
 
-
-    echo "Waiting for stack creation to complete..."
-    aws cloudformation wait stack-create-complete --stack-name "$SPOKE_STACK_NAME" --profile "$SPOKE_PROFILE"
-
-    return $?
+    if [ $? -eq 0 ]; then
+        echo "Waiting for stack $wait_condition..."
+        aws cloudformation wait $wait_condition \
+            --stack-name "$SPOKE_STACK_NAME" \
+            --profile "$SPOKE_PROFILE"
+        return $?
+    else
+        return 1
+    fi
 }
 
 getTenantStackOutputs() {
@@ -100,6 +123,6 @@ if deployTenantStack; then
     echo "Completed deploying resources for the spoke Stack"
     getTenantStackOutputs
 else
-    echo "Failed to create the spoke stack."
-    return 1
+    echo "Failed to create/update the spoke stack."
+    exit 1
 fi

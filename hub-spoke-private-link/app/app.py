@@ -184,7 +184,10 @@ def make_aws_api_call():
             return {"error": "No Authorization header present"}, 401
         
         token = token.replace("Bearer ", "")
+        logging.info(f"before validation")
         claims = validate_token(token)
+        logging.info(f"after validation")
+        
         if not claims:
             return {"error": "Invalid token"}, 401
             

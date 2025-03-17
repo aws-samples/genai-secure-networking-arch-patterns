@@ -323,10 +323,28 @@ Outputs:
     Description: 'Instance ID of the Client App Instance'
     Value: !Ref 'ClientAppEC2Instance'
   
-  # SSMSessionManagerURL:
-  #   Description: Session Manager URL to connect to Client App EC2
-  #   Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/ec2/home?region=${AWS::Region}#ConnectToInstance:instanceId=${ClientAppEC2Instance}"
-  
   SSMSessionManagerURL:
     Description: Session Manager URL to connect to Client App EC2
     Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${ClientAppEC2Instance}?region=${AWS::Region}"
+
+  VpcId:
+    Description: "ID of the VPC"
+    Value: !Ref VPC
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcId"
+
+  PrivateSubnet1Id:
+    Description: "ID of Private Subnet 1"
+    Value: !Ref PrivateSubnet1
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet1Id"
+
+  PrivateSubnet2Id:
+    Description: "ID of Private Subnet 2"
+    Value: !Ref PrivateSubnet2
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet2Id"
+
+  VPCEndpointSecurityGroupId:
+    Description: "ID of the VPC Endpoint Security Group"
+    Value: !Ref VPCEndpointSecurityGroup
