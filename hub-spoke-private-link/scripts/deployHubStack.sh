@@ -78,8 +78,17 @@ buildContainer() {
             echo "Changes detected in application code, will rebuild container"
             REBUILD=true
         else
-            echo "No changes detected in application code, skipping container build"
-            return 0
+            # Check if image exists in ECR
+            if ! aws ecr describe-images \
+                --repository-name llm-proxy \
+                --image-ids imageTag=latest \
+                --profile ${HUB_PROFILE} >/dev/null 2>&1; then
+                echo "Image not found in ECR, will build container"
+                REBUILD=true
+            else
+                echo "No changes detected in application code and image exists in ECR, skipping container build"
+                return 0
+            fi
         fi
     fi
 

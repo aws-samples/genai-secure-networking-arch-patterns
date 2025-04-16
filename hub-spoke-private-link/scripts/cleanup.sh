@@ -1,78 +1,91 @@
 #!/bin/bash
 
-# Load the variables from the setenv.sh file
-source setenv.sh
+# Source the environment variables
+source ./setenv.sh
 
-deleteHubResources() {
-    ## Delete the Hub Stack
-    echo "Deleting the core resources created in the Hub Stack: $HUB_STACK_NAME"
-    aws cloudformation delete-stack \
-        --stack-name "$HUB_STACK_NAME" \
-        --profile "$HUB_PROFILE"
-
-    # Wait for the Hub Stack deletion to complete
-    echo "Waiting for the core resources in the Hub account to be deleted..."
-    aws cloudformation wait stack-delete-complete \
-        --stack-name "$HUB_STACK_NAME" \
-        --profile "$HUB_PROFILE"
-    echo "Deleted core resources in the Hub account"
-    echo ""
-}
-
-deleteSpokeResources() {
-    ## Delete the Spoke Stack
-    echo "Deleting the resources created for Tenant1 in Spoke Stack: $SPOKE_STACK_NAME"
-    aws cloudformation delete-stack \
-        --stack-name "$SPOKE_STACK_NAME" \
-        --profile "$SPOKE_PROFILE"
-
-    # Wait for the Spoke Stack deletion to complete
-    echo "Waiting for the Spoke Stack to be deleted..."
-    aws cloudformation wait stack-delete-complete \
-        --stack-name "$SPOKE_STACK_NAME" \
-        --profile "$SPOKE_PROFILE"
-    echo "Deleted resources for Tenant1 in the Spoke1 account"    
-    echo ""
-}
-
-deleteVPCEndpointConnections() {
-    echo "Rejecting and deleting any pending VPC endpoint connections"
-    # Get the VPC endpoint service ID
-    VPC_ENDPOINT_SERVICE_ID=$(aws --profile $HUB_PROFILE cloudformation describe-stacks \
-        --stack-name $HUB_STACK_NAME \
-        --query 'Stacks[0].Outputs[?OutputKey==`VPCEndpointServiceId`].OutputValue' \
+delete_vpc_endpoint() {
+    echo "Checking and deleting VPC endpoint..."
+    # List VPC endpoints and get the ID
+    ENDPOINT_ID=$(aws ec2 describe-vpc-endpoints \
+        --filters "Name=tag:Name,Values=spoke-resource-vpc-endpoint" \
+        --profile "$SPOKE_PROFILE" \
+        --query 'VpcEndpoints[0].VpcEndpointId' \
         --output text)
 
-    if [ -n "$VPC_ENDPOINT_SERVICE_ID" ]; then
-        # Get all endpoint connections
-        ENDPOINT_CONNECTIONS=$(aws --profile $HUB_PROFILE ec2 describe-vpc-endpoint-connections \
-            --filters "Name=vpc-endpoint-service-id,Values=$VPC_ENDPOINT_SERVICE_ID" \
-            --query 'VpcEndpointConnections[*].VpcEndpointId' \
-            --output text)
-
-        # Reject each connection
-        for ENDPOINT_ID in $ENDPOINT_CONNECTIONS; do
-            echo "Rejecting connection for endpoint: $ENDPOINT_ID"
-            aws --profile $HUB_PROFILE ec2 reject-vpc-endpoint-connections \
-                --vpc-endpoint-service-id $VPC_ENDPOINT_SERVICE_ID \
-                --vpc-endpoint-ids $ENDPOINT_ID
+    if [ -n "$ENDPOINT_ID" ] && [ "$ENDPOINT_ID" != "None" ]; then
+        echo "Deleting VPC endpoint: $ENDPOINT_ID"
+        aws ec2 delete-vpc-endpoints \
+            --vpc-endpoint-ids "$ENDPOINT_ID" \
+            --profile "$SPOKE_PROFILE"
+        
+        echo "Waiting for VPC endpoint deletion to complete..."
+        while true; do
+            if ! aws ec2 describe-vpc-endpoints \
+                --vpc-endpoint-ids "$ENDPOINT_ID" \
+                --profile "$SPOKE_PROFILE" &>/dev/null; then
+                echo "VPC endpoint deleted successfully"
+                break
+            fi
+            echo "Still waiting for deletion to complete..."
+            sleep 10
         done
+    else
+        echo "No VPC endpoint found to delete"
     fi
-    echo "Completed rejecting VPC endpoint connections"
     echo ""
 }
 
-deleteECRRepository() {
+
+delete_spoke_stack() {
+    echo "Deleting Spoke Stack: $SPOKE_STACK_NAME"
+    if aws cloudformation describe-stacks --stack-name "$SPOKE_STACK_NAME" --profile "$SPOKE_PROFILE" &>/dev/null; then
+        aws cloudformation delete-stack \
+            --stack-name "$SPOKE_STACK_NAME" \
+            --profile "$SPOKE_PROFILE"
+
+        echo "Waiting for Spoke Stack deletion to complete..."
+        aws cloudformation wait stack-delete-complete \
+            --stack-name "$SPOKE_STACK_NAME" \
+            --profile "$SPOKE_PROFILE"
+        echo "Spoke Stack deleted successfully"
+    else
+        echo "Spoke Stack does not exist"
+    fi
+    echo ""
+}
+
+delete_hub_stack() {
+    echo "Deleting Hub Stack: $HUB_STACK_NAME"
+    if aws cloudformation describe-stacks --stack-name "$HUB_STACK_NAME" --profile "$HUB_PROFILE" &>/dev/null; then
+        aws cloudformation delete-stack \
+            --stack-name "$HUB_STACK_NAME" \
+            --profile "$HUB_PROFILE"
+
+        echo "Waiting for Hub Stack deletion to complete..."
+        aws cloudformation wait stack-delete-complete \
+            --stack-name "$HUB_STACK_NAME" \
+            --profile "$HUB_PROFILE"
+        echo "Hub Stack deleted successfully"
+    else
+        echo "Hub Stack does not exist"
+    fi
+    echo ""
+}
+
+delete_ecr_repository() {
     echo "Deleting ECR repository"
     REPO_NAME="llm-proxy"
-
+    
     # Check if repository exists
-    if aws --profile "$HUB_PROFILE" ecr describe-repositories --repository-names "$REPO_NAME" 2>/dev/null; then
+    if aws ecr describe-repositories \
+        --repository-names "$REPO_NAME" \
+        --profile "$HUB_PROFILE" &>/dev/null; then
+        
         # Delete the repository and all images (force flag)
-        aws --profile "$HUB_PROFILE" ecr delete-repository \
+        aws ecr delete-repository \
             --repository-name "$REPO_NAME" \
-            --force
-
+            --force \
+            --profile "$HUB_PROFILE"
         echo "ECR repository $REPO_NAME deleted"
     else
         echo "ECR repository $REPO_NAME does not exist"
@@ -80,13 +93,13 @@ deleteECRRepository() {
     echo ""
 }
 
-echo "Starting cleanup of all resources created in the hub and spoke accounts..."
+# Main execution
+echo "Starting cleanup of all resources..."
 echo ""
 
-# Order matters here - delete spoke resources first, then hub
-deleteVPCEndpointConnections
-deleteSpokeResources
-deleteHubResources
-deleteECRRepository
+delete_vpc_endpoint
+delete_spoke_stack
+delete_hub_stack
+delete_ecr_repository
 
-echo "Cleanup completed!"
+echo "Cleanup completed successfully!"

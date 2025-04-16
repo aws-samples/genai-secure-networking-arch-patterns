@@ -606,21 +606,69 @@ Outputs:
   MappingDynamoDBTable:
     Description: The DyanmoDB table to define Tenant to Account Mapping
     Value: !Ref DynamoDBTable
+
   VPCEndpointServiceName:
     Description: The name of the VPC endpoint service
     Value: !Ref VPCEndpointService
+
   VPCEndpointServiceAZs:
     Description: 'AZs where the VPC Endpoint Service is available'
-    Value: !Join [',', !GetAZs '']  # Or specific AZs where your service is deployed
+    Value: !Join [',', !GetAZs '']
+
   UserPoolId:
     Value: !Ref CognitoUserPool
     Description: The ID of the Amazon Cognito User Pool
+
   UserPoolClientId:
     Value: !Ref CognitoUserPoolClient
     Description: The ID of the Amazon Cognito User Pool Client
+
   JWKSSSMParameterName:
     Value: !Ref JWKSSSMParameter
     Description: The Name of the SSM Parameter to store the Cognito User Pool JWKS to validate JWT Tokens
+
   ResourceShareArn:
     Description: "ARN of the RAM Resource Share"
     Value: !Ref ResourceConfigurationShare
+
+  HubVPCID:
+    Description: "VPC ID of the hub VPC"
+    Value: !Ref VPC
+    Export:
+      Name: !Sub "${AWS::StackName}-HubVPCID"
+
+  PrivateSubnet1:
+    Description: "ID of Private Subnet 1"
+    Value: !Ref PrivateSubnet1
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet1"
+
+  PrivateSubnet2:
+    Description: "ID of Private Subnet 2"
+    Value: !Ref PrivateSubnet2
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet2"
+
+  VPCCidr:
+    Description: "CIDR block of the VPC"
+    Value: !Ref VPCCidr
+    Export:
+      Name: !Sub "${AWS::StackName}-VPCCidr"
+
+  ECSClusterName:
+    Description: "Name of the ECS Cluster"
+    Value: !Ref ECSCluster
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSClusterName"
+
+  ECSServiceName:
+    Description: "Name of the ECS Service"
+    Value: !Ref ECSService
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSServiceName"
+
+  ECSTaskDefinitionFamily:
+    Description: "Family name of the ECS Task Definition"
+    Value: "MyTaskDefinition"
+    Export:
+      Name: !Sub "${AWS::StackName}-ECSTaskDefinitionFamily"

@@ -3,48 +3,25 @@
 # Load the variables from the setenv.sh file
 source setenv.sh
 
-# Get the account ID using STS
-HUB_ACCOUNT_ID=$(aws sts get-caller-identity --profile ${HUB_PROFILE} --query 'Account' --output text)
-#echo "Hub Account ID: $HUB_ACCOUNT_ID"
+# Get the DynamoDB table name
+DYNAMODB_MAPPING_TABLE=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`MappingDynamoDBTable`].OutputValue' --output text)
+echo "Inserting mapping record into DynamoDB table : $DYNAMODB_MAPPING_TABLE"
 
-# Get the current region using STS
-AWS_REGION=$(aws configure get region --profile ${HUB_PROFILE})
-#echo "AWS Region: $AWS_REGION"
+# Get assume role from spoke stack
+TENANT1_ASSUME_ROLE=$(aws --profile $SPOKE_PROFILE cloudformation describe-stacks --stack-name $SPOKE_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`CrossAccountRoleArn`].OutputValue' --output text)
 
-# Get outputs from Hub Stack
-MappingDynamoDBTable=$(aws cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query "Stacks[0].Outputs[?OutputKey=='MappingDynamoDBTable'].OutputValue" --output text --profile ${HUB_PROFILE} )
-TEMP_FILE="formatted_items.json"
+# Get assume role from spoke stack
+TENANT2_ASSUME_ROLE=$(aws --profile $SPOKE2_PROFILE cloudformation describe-stacks --stack-name $SPOKE2_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`CrossAccountRoleArn`].OutputValue' --output text)
 
-# Read the contents of items.json
-json_content=$(cat ./items.json)
+#Update the mapping table for tenant1.
+db_insert_response=$(aws --profile $HUB_PROFILE dynamodb put-item --table-name "$DYNAMODB_MAPPING_TABLE" --item '{"tenant_id": {"S": "tenant1"}, "cross_account_role_arn": {"S": "'"$TENANT1_ASSUME_ROLE"'"}, "model_id": {"S": "'"$TENANT1_MODEL"'"}}' --return-consumed-capacity TOTAL)
+# Retrieve the mapping record
+db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DYNAMODB_MAPPING_TABLE" --key '{"tenant_id": {"S": "tenant1"}}' --return-consumed-capacity TOTAL)
 
-# Start the output JSON
-output="{\"$MappingDynamoDBTable\": ["
 
-# Loop through each item in the JSON
-for row in $(echo "${json_content}" | jq -c '.[]'); do
-    tenant_id=$(echo $row | jq -r '.tenant_id.S')
-    account_id=$(echo $row | jq -r '.account_id.S')
-    
-    # Create the PutRequest item
-    item=$(jq -n --arg tenant_id "$tenant_id" --arg account_id "$account_id" \
-        '{"PutRequest": {"Item": {"tenant_id": {"S": $tenant_id}, "account_id": {"S": $account_id}}}}')
-    
-    # Append the item to the output
-    output+="$item,"
-done
+#Update the mapping table for tenant2.
+db_insert_response=$(aws --profile $HUB_PROFILE dynamodb put-item --table-name "$DYNAMODB_MAPPING_TABLE" --item '{"tenant_id": {"S": "tenant2"}, "cross_account_role_arn": {"S": "'"$TENANT2_ASSUME_ROLE"'"}, "model_id": {"S": "'"$TENANT2_MODEL"'"}}' --return-consumed-capacity TOTAL)
+# Retrieve the mapping record
+db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DYNAMODB_MAPPING_TABLE" --key '{"tenant_id": {"S": "tenant2"}}' --return-consumed-capacity TOTAL)
 
-# Remove the trailing comma
-output=${output%,}
-
-# Close the JSON
-output+=']}'
-
-# Save the output to the temp file
-echo $output | jq . > $TEMP_FILE
-
-# Execute the batch-write-item command
-aws dynamodb batch-write-item --request-items file://$TEMP_FILE --profile ${HUB_PROFILE}
-
-# Clean up temporary file
-rm $TEMP_FILE
+echo "Inserted mapping: $db_get_response"

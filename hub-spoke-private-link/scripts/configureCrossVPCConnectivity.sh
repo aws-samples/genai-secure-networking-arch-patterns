@@ -4,7 +4,7 @@
 source ./setenv.sh
 
 get_resource_share_arn() {
-    echo "Getting Resource Share ARN from hub stack..."
+    #echo "Getting Resource Share ARN from hub stack..."
     aws cloudformation describe-stacks \
         --stack-name "$HUB_STACK_NAME" \
         --profile "$HUB_PROFILE" \
@@ -14,7 +14,7 @@ get_resource_share_arn() {
 
 get_invitation_arn() {
     local resource_share_arn=$1
-    echo "Getting invitation ARN for resource share..."
+    #echo "Getting invitation ARN for resource share..."
     aws ram get-resource-share-invitations \
         --profile "$SPOKE_PROFILE" \
         --query "resourceShareInvitations[?resourceShareArn=='${resource_share_arn}'].resourceShareInvitationArn" \
@@ -23,7 +23,7 @@ get_invitation_arn() {
 
 accept_ram_share() {
     local invitation_arn=$1
-    echo "Accepting RAM share invitation..."
+    #echo "Accepting RAM share invitation..."
     aws ram accept-resource-share-invitation \
         --resource-share-invitation-arn "$invitation_arn" \
         --profile "$SPOKE_PROFILE"
@@ -85,7 +85,7 @@ get_resource_config_arn() {
     aws vpc-lattice list-resource-configurations \
         --max-results 100 \
         --profile "$SPOKE_PROFILE" \
-        --query "items[?name=='resourceconfig1'].arn" \
+        --query "items[?name=='llmproxy-alb-config'].arn" \
         --output text
 }
 
@@ -179,7 +179,9 @@ main() {
     if [ -z "$INVITATION_ARN" ]; then
         echo "Error: Could not get invitation ARN"
         exit 1
-    }
+    fi
+
+    echo "Invitation ARN: $INVITATION_ARN"
 
     accept_ram_share "$INVITATION_ARN"
     wait_for_ram_acceptance "$INVITATION_ARN" || exit 1
@@ -193,7 +195,6 @@ main() {
         echo "Error: Could not find resource configuration"
         exit 1
     fi
-    echo $RESOURCE_CONFIG_ARN
 
     ENDPOINT_ID=$(create_resource_endpoint "$RESOURCE_CONFIG_ARN" | tee /dev/tty)
     echo $ENDPOINT_ID
