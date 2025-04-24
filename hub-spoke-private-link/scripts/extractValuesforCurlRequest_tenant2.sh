@@ -31,7 +31,7 @@ fi
 # read -sp "Enter Password: " password
 # echo # Add newline after password input
 
-username="penmen+blog2+t2@amazon.com"
+username="tenant2+user@mail.com"
 password="Welcome1234#"
 
 

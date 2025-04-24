@@ -1,11 +1,17 @@
 #!/bin/bash
 # Load the variables from the setenv.sh file
-source setenv.sh
+source ../setenv.sh
 
 HUB_ACCOUNT_ID=$(aws sts get-caller-identity \
     --profile "${HUB_PROFILE}" \
     --query "Account" \
     --output text)
+
+SPOKE2_ACCOUNT_ID=$(aws sts get-caller-identity \
+    --profile "${SPOKE2_PROFILE}" \
+    --query "Account" \
+    --output text)
+
 
 # Function to check if stack exists
 stack_exists() {
@@ -13,6 +19,55 @@ stack_exists() {
         --stack-name "$SPOKE2_STACK_NAME" \
         --profile "$SPOKE2_PROFILE" >/dev/null 2>&1
 }
+
+shareResourceWithTenant2() {
+    echo "Sharing resources from Hub account $HUB_ACCOUNT_ID with Tenant 2 account $SPOKE2_ACCOUNT_ID"
+    
+    # Get the Resource Share ARN from the Hub stack
+    RESOURCE_SHARE_ARN=$(aws cloudformation describe-stacks \
+        --stack-name "$HUB_STACK_NAME" \
+        --profile "$HUB_PROFILE" \
+        --query "Stacks[0].Outputs[?OutputKey=='ResourceShareArn'].OutputValue" \
+        --output text)
+    echo "Resource Share ARN: $RESOURCE_SHARE_ARN"
+
+    # Create a new RAM association in the hub account
+    echo "Creating RAM association..."
+    aws --profile "$HUB_PROFILE" ram associate-resource-share \
+        --resource-share-arn "$RESOURCE_SHARE_ARN" \
+        --principals "$SPOKE2_ACCOUNT_ID"
+
+    echo "Waiting for resource share invitation..."
+    sleep 10  # Brief pause to allow invitation to propagate
+
+    # Get the resource share invitation in the spoke2 account
+    RESOURCE_SHARE_INVITATION=$(aws --profile "$SPOKE2_PROFILE" ram get-resource-share-invitations \
+        --query 'resourceShareInvitations[*].resourceShareInvitationArn' \
+        --output text)
+    echo "Resource Share Invitation ARN: $RESOURCE_SHARE_INVITATION"
+
+    # Accept the resource share invitation
+    echo "Accepting resource share invitation..."
+    aws --profile "$SPOKE2_PROFILE" ram accept-resource-share-invitation \
+        --resource-share-invitation-arn "$RESOURCE_SHARE_INVITATION"
+
+    # Wait for the share to be accepted
+    echo "Waiting for resource share acceptance..."
+    share_status="PENDING"
+    while [ "$share_status" != "ACCEPTED" ]; do
+        share_status=$(aws --profile "$SPOKE2_PROFILE" ram get-resource-share-invitations \
+            --resource-share-invitation-arns "$RESOURCE_SHARE_INVITATION" \
+            --query 'resourceShareInvitations[*].status' \
+            --output text)
+        echo "Resource share acceptance status: $share_status"
+        sleep 30
+    done
+
+    echo "Successfully shared resources between Hub account $HUB_ACCOUNT_NUMBER and Tenant 2 account $SPOKE2_ACCOUNT_NUMBER"
+    echo ""
+}
+
+
 
 # Function to deploy or update the Spoke2 Stack for Tenant2
 deployTenant2Stack() {
@@ -22,7 +77,7 @@ deployTenant2Stack() {
         echo "Stack exists, attempting update..."
         if ! aws cloudformation update-stack \
             --stack-name "$SPOKE2_STACK_NAME" \
-            --template-body file://../cloudformation/tenant2Resources.yaml \
+            --template-body file://../../cloudformation/tenant2Resources.yaml \
             --parameters \
                 ParameterKey=HubAccountId,ParameterValue="$HUB_ACCOUNT_ID" \
             --profile "$SPOKE2_PROFILE" \
@@ -81,3 +136,5 @@ if ! deployTenant2Stack; then
 fi
 
 echo "Stack deployment completed successfully"
+#shareResourceWithTenant2
+#deployModelToSM

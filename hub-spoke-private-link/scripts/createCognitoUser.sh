@@ -3,7 +3,7 @@
 # Load the variables from the setenv.sh file
 source setenv.sh
 
-USER_EMAIL="penmen+blog2@amazon.com"
+USER_EMAIL="tenant1+user@mail.com"
 PASSWORD="Welcome1234#"
 TENANT="tenant1"
 

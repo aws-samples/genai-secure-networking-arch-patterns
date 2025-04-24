@@ -1,4 +1,4 @@
-# Scale generative AI use cases, Part 1: Hub and spoke architecture using AWS Transit Gateway
+# Scale generative AI use cases, Part 1: Multi-tenant Hub and spoke architecture using AWS Transit Gateway
 
 This repository contains the implementation code and deployment instructions for the architecture described in the AWS blog post series "Scale generative AI use cases with Hub and spoke architecture". Specifically, this folder corresponds to Part 1 of the series, which focuses on using AWS Transit Gateway for cross-account interoperability.
 
@@ -25,7 +25,7 @@ The architecture showcased here features:
 - Tenant-specific spoke accounts for isolated workloads
 - AWS Transit Gateway for secure cross-account(VPC) connectivity
 - Integration with Amazon Bedrock for accessing large language models (LLMs)
-- Multi-tenant support with secure routing based on user authentication
+- Multi-tenant support with secure routing based on user authorization
 
 Refer to the blog post for architecture overview and design considerations.
 
@@ -46,6 +46,7 @@ The steps in the optional deployment demonstrate the process of onboarding new t
 ## Deployment Steps
 
 ### Initial Setup
+To deploy the solution, these are the prerequisites that should be installed on your workstation
 
 1. Set up AWS CLI profiles for "hub-account" and "spoke-account"
 2. Clone the repository:

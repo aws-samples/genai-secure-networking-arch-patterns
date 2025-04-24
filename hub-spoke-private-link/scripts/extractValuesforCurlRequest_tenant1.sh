@@ -31,9 +31,8 @@ fi
 # read -sp "Enter Password: " password
 # echo # Add newline after password input
 
-username="penmen+blog2@amazon.com"
+username="tenant1+user@mail.com"
 password="Welcome1234#"
-
 
 # Get ID Token from Cognito
 id_token=$(curl --location 'https://cognito-idp.us-east-1.amazonaws.com/' \
