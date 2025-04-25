@@ -3,8 +3,13 @@
 # Load the variables from the setenv.sh file
 source setenv.sh
 
-USER_EMAIL="tenant1+user@mail.com"
-PASSWORD="Welcome1234#"
+# # Prompt user for credentials
+read -p "Enter Username: " username
+read -sp "Enter Password: " password
+echo # Add newline after password input
+
+USER_EMAIL=username
+PASSWORD=password
 TENANT="tenant1"
 
 # Get Cognito userpool id from Hub Stack

@@ -27,12 +27,9 @@ if [ -z "$ssm_url" ]; then
 fi
 
 # # Prompt user for credentials
-# read -p "Enter Username: " username
-# read -sp "Enter Password: " password
-# echo # Add newline after password input
-
-username="tenant1+user@mail.com"
-password="Welcome1234#"
+read -p "Enter Username: " username
+read -sp "Enter Password: " password
+echo # Add newline after password input
 
 # Get ID Token from Cognito
 id_token=$(curl --location 'https://cognito-idp.us-east-1.amazonaws.com/' \

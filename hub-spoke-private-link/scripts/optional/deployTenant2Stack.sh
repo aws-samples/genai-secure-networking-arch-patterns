@@ -109,7 +109,7 @@ deployTenant2Stack() {
         echo "Stack does not exist, creating new stack..."
         if ! aws cloudformation create-stack \
             --stack-name "$SPOKE2_STACK_NAME" \
-            --template-body file://../cloudformation/tenant2Resources.yaml \
+            --template-body file://../../cloudformation/tenant2Resources.yaml \
             --parameters \
                 ParameterKey=HubAccountId,ParameterValue="$HUB_ACCOUNT_ID" \
             --profile "$SPOKE2_PROFILE" \
@@ -129,12 +129,18 @@ deployTenant2Stack() {
     fi
 }
 
+get_resource_config_arn() {
+#    echo "Getting shared resource configuration ARN..."
+    aws vpc-lattice list-resource-configurations \
+        --max-results 100 \
+        --profile "$SPOKE2_PROFILE" \
+        --query "items[?name=='llmproxy-alb-config'].arn" \
+        --output text
+}
+
 # Execute the deployment function
 if ! deployTenant2Stack; then
     echo "Stack deployment failed"
     exit 1
 fi
-
 echo "Stack deployment completed successfully"
-#shareResourceWithTenant2
-#deployModelToSM

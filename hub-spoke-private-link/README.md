@@ -124,7 +124,7 @@ To deploy the solution, these are the prerequisites that should be installed on 
     2. Downloads the Cognito public keys and stores them in a SSM parameter store
     3. Creates a tenant mapping table which maps a tenant to a cross-account role, and a default model_id.
 
-    ![Cognito custom attributes for tenant1](./img/core-tenant1-user-cognito)
+    ![Cognito custom attributes for tenant1](./img/core-tenant1-user-cognito.png)
     ![Mapping for tenant1](./img/core-tenant1-user-dynamodb.png)
 
 ### Validation
@@ -167,43 +167,83 @@ In this section, we provide optional instructions to deploy this architecture to
     ######Variables for optional steps######
     SPOKE2_PROFILE="spoke2-account"
     SPOKE2_STACK_NAME="PVLink-GenAI-Spoke2-Stack"
-    TENANT2_SM_INFERENCE_ENDPOINT="sagemaker_chat/llama-3-2-1b-instruct-endpoint"
+    TENANT2_SM_INFERENCE_ENDPOINT="sagemaker_chat/llama-3-2-1b-instruct-blog-demo"
     ```
 
+    Note: "sagemaker_chat" prefix is used to convey to the LiteLLM SDK to use the messages api. Retain the "sagemaker_chat" prefix even if changing the endpoint name.
 
-# LLM Proxy VPC Endpoint Implementation
-This solution demonstrates how to implement a private centralized proxy for LLM invocations in a multi-account AWS environment to achieve increased security and scalability. These are just high level steps. See accompanying blog [here](aws.link.com)[TODO Update link] for detailed instructions on deployment. 
+2. Deploy resources in the spoke2 account for tenant2
 
-![image](images/architecture.png)
+    ```bash
+    cd optional
+    ./deployTenant2Stack.sh
+    ```
+    This script 
+    1. Deploys various VPC resources in the Spoke2 Stack including an instance of a SageMaker notebook. We will use the notebook to deploy a model from the SageMaker jumpstart to a SageMaker endpoint in this tenant account.
+    ![Spoke2 stack deployment](./img/optional-deploy-spoke2-stack.png)
 
-## Deployment Steps
-To deploy the solution, follow the steps below
+3. Connect Hub and Spoke2 VPCs:
+    ```bash
+    ./configureCrossVPCConnectivityTenant2.sh
+    ```
+    The hub stack created in Step 1, created a resource configuration, and shared it as a "resource" in AWS Resource Access Manager in hub account with the spoke2 account.
+    This script 
+    1. Accepts the RAM share invitation in the spoke2 account
+    2. Creates a resource VPC endpoint (powered by AWS PrivateLink) in the spoke2 account that points to the resource gateway in the hub account which points to LLM Gateway via an ALB.
 
-### Initial Setup/Prerequisites
-To deploy the solution, these are the prerequisites that should be installed on your workstation
+    ![Hub RAM share association](./img/optional-ram-share-hub-stack.png)
+    ![Spoke2 RAM share association](./img/optional-ram-share-spoke2-stack.png)
 
-* AWS CLI - See here for installation instructions
-* Docker - Refer to Get Docker for additional guidance
-* Types of AWS Accounts:
-    * Hub Account - The Centralized account that will host the LLM Proxy and all its related core resources 
-    * Tenant Account - The account that hosts the GenAI Application that wants to connect to an FM on Bedrock through the LLM Proxy, the Bedrock quotas of this account will be used for the model invocation 
+3. Deploy llama-3-2-1b-instruct model
+    1. Launch the jupyter environment, navigate to the notebook, and run the cells to deploy the model. 
+    Note: The last cell in the notebook deletes the model.
+    ![SageMaker Model deployment](./img/optional-model-deployment.png)
 
-### Build Docker image and store in image repository
-1. Create ECR Repository
+### Validation for optional steps
+In this section we validate connectivity from an EC2 instance (representing a client application) in the spoke account to a Bedrock model in the spoke account.
 
-    `HUB_ECR_URI=$(aws ecr create-repository --repository-name llm-proxy --query 'repository.repositoryUri' --output text)`
+1. Extract user's ID token to validate connectivity across VPCs.
+    
+    ```bash
+    ./extractValuesforCurlRequest_tenant2.sh
+    ```
+    This script
+    1. Authenticates the user against the IDP (Cognito) and extracts the Id token.
+    2. Extracts the Resource VPCE DNS name
+    3. Prints the 2 variables, so they can be used in the next step.
 
-2. Build Docker image and push image to ECR
+    ![Setting up variables for connectivity testing](./img/core-connectivity-validation-setup.png)
 
-    `bash scripts/build_container.sh $HUB_ECR_URI`
+2. Validate connectivity
+    For validating the connectivity in the earlier section, we used an EC2 instance in the private subnet to send curl requests to the VPC endpoint. In this section we show another option where we use a private cloudshell environment to send the curl request.
 
-### Deploy CloudFormation Templates 
+    1. Navigate to the AWS console for the spoke2 account
+    2. Create a private cloudshell environment using the VPC created in this stack - 'Tenant2-VPC', a private subnet, and the VPC endpoint security group.
+    ![Create private cloudshell](./img/optional-tenant2-cloudshell-create.png)
+    3. Paste the 2 variables from the previous step into the session
+    4. Submit a request to the resource VPC endpoint. This VPC endpoint is connected to the Resource Gateway in the hub account. The Resource Gateway points to the DNS of the ALB, which points the ECS task running the LLM Gateway
 
-1. Launch Hub resources template
+    ![Validating connectivity](./img/optional-tenant2-cloudshell-validate.png)
 
-    `bash scripts/create_hub_resources.sh $HUB_ECR_URI`
+## Cleanup
 
+1. For optional resources:
 
-2. Launch tenant resources template
+    1. Delete the CloudShell private VPC environment created earlier
+    2. Run cleanup script
 
-    `bash scripts/create_tenant_resources.sh`
+    ```bash
+    cd genai-secure-patterns/hub-spoke-transit-private-link/scripts/optional
+    ./cleanupOptionalStack.sh
+    ```
+    This script 
+    1. Deletes the SageMaker resources created
+    2. Deletes the VPC resource endpoint created
+    3. Deletes the Spoke2 cloudformation stack
+
+2. For main stack:
+
+    ```bash   
+    cd genai-secure-patterns/hub-spoke-transit-private-link/scripts
+    ./cleanup.sh
+   ```

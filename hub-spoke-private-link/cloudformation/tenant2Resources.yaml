@@ -6,9 +6,6 @@ Parameters:
     Type: String
     Description: The name of the cross-account role to create for use by LLM Proxy
     Default: LLMProxyCrossAcctRole
-  LatestAmiID:
-    Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
-    Default: '/aws/service/ami-amazon-linux-latest/amzn2-ami-hvm-x86_64-gp2'
   VPCCidr:
     Type: String
     Default: 10.1.0.0/16
@@ -194,71 +191,21 @@ Resources:
       DestinationCidrBlock: 0.0.0.0/0
       GatewayId: !Ref InternetGateway
 
-## EC2 Instance to connect to LLM Proxy
-  EC2SSMRole:
-    Type: 'AWS::IAM::Role'
+## VPC Endpoint Resources ##
+  VPCEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
     Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: 'Allow'
-            Principal:
-              Service: 'ec2.amazonaws.com'
-            Action: 'sts:AssumeRole'
-      Path: '/'
-      ManagedPolicyArns:
-        - 'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore'
-
-  # Instance Profile for EC2
-  EC2InstanceProfile:
-    Type: 'AWS::IAM::InstanceProfile'
-    Properties:
-      Path: '/'
-      Roles:
-        - Ref: 'EC2SSMRole'
-  
-  ClientAppEC2Instance:
-    Type: 'AWS::EC2::Instance'
-    Properties:
-      InstanceType: 't2.micro'
-      ImageId: !Ref LatestAmiID
-      IamInstanceProfile: !Ref 'EC2InstanceProfile'
-      SubnetId: !Ref PrivateSubnet1
-      # NetworkInterfaces:
-      #   - AssociatePublicIpAddress: true
-      #     DeviceIndex: 0
-      #     SubnetId: !Ref PublicSubnet1
-      UserData:
-        Fn::Base64: !Sub |
-          #!/bin/bash
-          yum install -y jq
-          touch get_id_token.sh
-          echo '#!/bin/bash
-
-          # Prompt user for input
-          read -p "Enter Cognito Client ID: " client_id
-          read -p "Enter Username: " username
-          read -sp "Enter Password: " password
-
-          # Construct the curl command with user input
-          id_token=$(curl --location "https://cognito-idp.us-east-1.amazonaws.com/" \
-          --header "X-Amz-Target: AWSCognitoIdentityProviderService.InitiateAuth" \
-          --header "Content-Type: application/x-amz-json-1.1" \
-          --data-raw "{
-              \"AuthFlow\": \"USER_PASSWORD_AUTH\",
-              \"ClientId\": \"$client_id\",
-              \"AuthParameters\": {
-                  \"USERNAME\": \"$username\",
-                  \"PASSWORD\": \"$password\"
-              }
-          }" | jq -r ".AuthenticationResult.IdToken")
-
-          # Return the ID token
-          echo $id_token' > get_id_token.sh
-          chmod +x get_id_token.sh
-      Tags:
-        - Key: 'Name'
-          Value: 'Client-App-Instance'
+      GroupDescription: 'Security group for VPC Endpoint'
+      VpcId: !Ref 'VPC'
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !Ref VPCCidr
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !Ref VPCCidr
 
   # Security Group for SageMaker VPC Endpoint
   SageMakerVPCEndpointSecurityGroup:
@@ -274,73 +221,6 @@ Resources:
       Tags:
         - Key: Name
           Value: 'sagemaker-endpoint-sg'
-
-  # VPC Endpoint for SageMaker Runtime
-  SageMakerRuntimeVPCEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcEndpointType: Interface
-      PrivateDnsEnabled: false
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.sagemaker.runtime
-      VpcId: !Ref VPC
-      SubnetIds: 
-        - !Ref PrivateSubnet1
-        - !Ref PrivateSubnet2
-      SecurityGroupIds: 
-        - !Ref SageMakerVPCEndpointSecurityGroup
-
-  # # SageMaker Endpoint Configuration
-  # SageMakerEndpointConfig:
-  #   Type: AWS::SageMaker::EndpointConfig
-  #   Properties:
-  #     ProductionVariants:
-  #       - InitialInstanceCount: 1
-  #         InitialVariantWeight: 1.0
-  #         InstanceType: ml.g5.2xlarge
-  #         ModelName: !GetAtt SageMakerModel.ModelName
-  #         VariantName: AllTraffic
-
-  # # SageMaker Model
-  # SageMakerModel:
-  #   Type: AWS::SageMaker::Model
-  #   Properties:
-  #     ExecutionRoleArn: !GetAtt SageMakerExecutionRole.Arn
-  #     PrimaryContainer:
-  #       ModelPackageName: !Sub arn:aws:sagemaker:${AWS::Region}:028663028632:model-package/meta-textgeneration-llama-2-7b-f-2-0
-
-  # # SageMaker Endpoint
-  # SageMakerEndpoint:
-  #   Type: AWS::SageMaker::Endpoint
-  #   Properties:
-  #     EndpointConfigName: !GetAtt SageMakerEndpointConfig.EndpointConfigName
-  #     EndpointName: 'llama2-endpoint'
-
-  # # IAM Role for SageMaker
-  # SageMakerExecutionRole:
-  #   Type: AWS::IAM::Role
-  #   Properties:
-  #     AssumeRolePolicyDocument:
-  #       Version: '2012-10-17'
-  #       Statement:
-  #         - Effect: Allow
-  #           Principal:
-  #             Service: sagemaker.amazonaws.com
-  #           Action: sts:AssumeRole
-  #     ManagedPolicyArns:
-  #       - arn:aws:iam::aws:policy/AmazonSageMakerFullAccess
-
-# Outputs:
-#   SageMakerEndpointName:
-#     Description: Name of the SageMaker endpoint
-#     Value: !GetAtt SageMakerEndpoint.EndpointName
-#     Export:
-#       Name: !Sub ${AWS::StackName}-SageMakerEndpointName
-
-#   SageMakerVPCEndpointId:
-#     Description: ID of the SageMaker Runtime VPC Endpoint
-#     Value: !Ref SageMakerRuntimeVPCEndpoint
-#     Export:
-#       Name: !Sub ${AWS::StackName}-SageMakerVPCEndpointId
 
   # Enhanced IAM Role for SageMaker Notebook Instance
   SageMakerNotebookRole:
@@ -398,55 +278,6 @@ Resources:
       SecurityGroupIds: 
         - !Ref SageMakerVPCEndpointSecurityGroup
 
-  S3VPCEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      RouteTableIds:
-        - !Ref RouteTablePrivate
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
-      VpcId: !Ref VPC
-      VpcEndpointType: Gateway
-
-  ECRApiVPCEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcEndpointType: Interface
-      PrivateDnsEnabled: true
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.api
-      VpcId: !Ref VPC
-      SubnetIds: 
-        - !Ref PrivateSubnet1
-        - !Ref PrivateSubnet2
-      SecurityGroupIds: 
-        - !Ref SageMakerVPCEndpointSecurityGroup
-
-  ECRDkrVPCEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcEndpointType: Interface
-      PrivateDnsEnabled: true
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.ecr.dkr
-      VpcId: !Ref VPC
-      SubnetIds: 
-        - !Ref PrivateSubnet1
-        - !Ref PrivateSubnet2
-      SecurityGroupIds: 
-        - !Ref SageMakerVPCEndpointSecurityGroup
-
-  CloudWatchLogsVPCEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Properties:
-      VpcEndpointType: Interface
-      PrivateDnsEnabled: true
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.logs
-      VpcId: !Ref VPC
-      SubnetIds: 
-        - !Ref PrivateSubnet1
-        - !Ref PrivateSubnet2
-      SecurityGroupIds: 
-        - !Ref SageMakerVPCEndpointSecurityGroup
-
-
   # Security Group for SageMaker Notebook Instance
   NotebookSecurityGroup:
     Type: AWS::EC2::SecurityGroup
@@ -486,6 +317,27 @@ Outputs:
     Value: !Ref LLMProxyCrossAccountRoleName
     Description: The Name of the cross-account role for use by LLM Proxy
 
-  SSMSessionManagerURL:
-    Description: Session Manager URL to connect to Client App EC2
-    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${ClientAppEC2Instance}?region=${AWS::Region}"
+  PrivateSubnet1Id:
+    Description: "ID of Private Subnet 1"
+    Value: !Ref PrivateSubnet1
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet1Id"
+
+  PrivateSubnet2Id:
+    Description: "ID of Private Subnet 2"
+    Value: !Ref PrivateSubnet2
+    Export:
+      Name: !Sub "${AWS::StackName}-PrivateSubnet2Id"
+
+  VpcId:
+    Description: "ID of the VPC"
+    Value: !Ref VPC
+    Export:
+      Name: !Sub "${AWS::StackName}-VpcId"
+
+  VPCEndpointSecurityGroupId:
+    Description: "ID of the VPC Endpoint Security Group"
+    Value: !Ref VPCEndpointSecurityGroup
+  # SSMSessionManagerURL:
+  #   Description: Session Manager URL to connect to Client App EC2
+  #   Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${ClientAppEC2Instance}?region=${AWS::Region}"

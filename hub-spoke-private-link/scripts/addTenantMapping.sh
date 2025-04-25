@@ -18,10 +18,10 @@ db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DY
 
 # #Update the mapping table for tenant2.
 # # Get assume role from spoke stack
-TENANT2_ASSUME_ROLE=$(aws --profile $SPOKE2_PROFILE cloudformation describe-stacks --stack-name $SPOKE2_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`CrossAccountRoleArn`].OutputValue' --output text)
+# TENANT2_ASSUME_ROLE=$(aws --profile $SPOKE2_PROFILE cloudformation describe-stacks --stack-name $SPOKE2_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`CrossAccountRoleArn`].OutputValue' --output text)
 
-db_insert_response=$(aws --profile $HUB_PROFILE dynamodb put-item --table-name "$DYNAMODB_MAPPING_TABLE" --item '{"tenant_id": {"S": "tenant2"}, "cross_account_role_arn": {"S": "'"$TENANT2_ASSUME_ROLE"'"}, "model_id": {"S": "'"$TENANT2_SM_INFERENCE_ENDPOINT"'"}}' --return-consumed-capacity TOTAL)
-# Retrieve the mapping record
-db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DYNAMODB_MAPPING_TABLE" --key '{"tenant_id": {"S": "tenant2"}}' --return-consumed-capacity TOTAL)
+# db_insert_response=$(aws --profile $HUB_PROFILE dynamodb put-item --table-name "$DYNAMODB_MAPPING_TABLE" --item '{"tenant_id": {"S": "tenant2"}, "cross_account_role_arn": {"S": "'"$TENANT2_ASSUME_ROLE"'"}, "model_id": {"S": "'"$TENANT2_SM_INFERENCE_ENDPOINT"'"}}' --return-consumed-capacity TOTAL)
+# # Retrieve the mapping record
+# db_get_response=$(aws --profile $HUB_PROFILE dynamodb get-item --table-name "$DYNAMODB_MAPPING_TABLE" --key '{"tenant_id": {"S": "tenant2"}}' --return-consumed-capacity TOTAL)
 
-echo "Inserted mapping: $db_get_response"
+# echo "Inserted mapping: $db_get_response"

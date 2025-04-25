@@ -1,6 +1,6 @@
 #!/bin/bash
 
-source ./setenv.sh
+source ../setenv.sh
 
 # Get Client ID from Hub Stack output
 client_id=$(aws cloudformation describe-stacks \
@@ -14,26 +14,10 @@ if [ -z "$client_id" ]; then
     exit 1
 fi
 
-# Get SSM Session Manager URL from Spoke Stack
-ssm_url=$(aws cloudformation describe-stacks \
-    --stack-name "$SPOKE_STACK_NAME" \
-    --profile "$SPOKE_PROFILE" \
-    --query "Stacks[0].Outputs[?OutputKey=='SSMSessionManagerURL'].OutputValue" \
-    --output text)
-
-if [ -z "$ssm_url" ]; then
-    echo "Error: Could not retrieve SSM Session Manager URL from Spoke Stack"
-    exit 1
-fi
-
 # # Prompt user for credentials
-# read -p "Enter Username: " username
-# read -sp "Enter Password: " password
-# echo # Add newline after password input
-
-username="tenant2+user@mail.com"
-password="Welcome1234#"
-
+read -p "Enter Username: " username
+read -sp "Enter Password: " password
+echo # Add newline after password input
 
 # Get ID Token from Cognito
 id_token=$(curl --location 'https://cognito-idp.us-east-1.amazonaws.com/' \
@@ -56,7 +40,7 @@ fi
 # Get VPC Endpoint DNS name
 endpoint_id=$(aws ec2 describe-vpc-endpoints \
     --filters "Name=tag:Name,Values=spoke-resource-vpc-endpoint" \
-    --profile "$SPOKE_PROFILE" \
+    --profile "$SPOKE2_PROFILE" \
     --query 'VpcEndpoints[0].VpcEndpointId' \
     --output text)
 
@@ -67,7 +51,7 @@ fi
 
 vpce_dns=$(aws ec2 describe-vpc-endpoint-associations \
     --vpc-endpoint-ids "$endpoint_id" \
-    --profile "$SPOKE_PROFILE" \
+    --profile "$SPOKE2_PROFILE" \
     --query "VpcEndpointAssociations[0].DnsEntry.DnsName" \
     --output text)
 
@@ -82,5 +66,4 @@ echo "export ID_TOKEN=\"$id_token\""
 echo
 echo "export VPCE_DNS=\"$vpce_dns\""
 echo
-echo "1. Connect to the EC2 instance in the spoke account using SSM Session Manager URL: $ssm_url"
-echo "2. Copy the above 2 variables to clipboard and paste into the bash terminal in the EC2 instance."
+echo "2. Copy the above 2 variables to clipboard and paste into the bash terminal in the cloud shell"

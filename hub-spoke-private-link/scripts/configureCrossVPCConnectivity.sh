@@ -135,13 +135,13 @@ wait_for_endpoint_creation() {
 
 get_endpoint_dns_name() {
     local endpoint_id=$1
-    echo "Getting DNS name for VPC endpoint $endpoint_id..."
+    #echo "Getting DNS name for VPC endpoint $endpoint_id..."
     
     # Print command for debugging
-    echo "Command to execute:"
-    echo aws ec2 describe-vpc-endpoint-associations \
-        --vpc-endpoint-ids "$endpoint_id" \
-        --profile "$SPOKE_PROFILE"
+    #echo "Command to execute:"
+    # echo aws ec2 describe-vpc-endpoint-associations \
+    #     --vpc-endpoint-ids "$endpoint_id" \
+    #     --profile "$SPOKE_PROFILE"
 
     # Get the DNS name
     DNS_NAME=$(aws ec2 describe-vpc-endpoint-associations \
@@ -154,9 +154,6 @@ get_endpoint_dns_name() {
         echo "Error: Could not retrieve DNS name for endpoint $endpoint_id"
         return 1
     fi
-
-    echo "DNS Name: $DNS_NAME"
-    echo "$DNS_NAME"
 }
 
 
