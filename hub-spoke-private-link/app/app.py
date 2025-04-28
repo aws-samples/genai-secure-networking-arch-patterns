@@ -2,7 +2,7 @@ from flask import Flask, request, jsonify
 import boto3
 from botocore.exceptions import ClientError
 import os
-from litellm import completion
+from litellm import completion, completion_cost
 from litellm.exceptions import PermissionDeniedError
 import litellm
 import logging
@@ -204,14 +204,30 @@ def make_aws_api_call():
         response = completion(
             model=model,
             messages=[{"content": prompt, "role": "user"}]
+            #Sample costs for SageMaker model - Required for optional steps.
+            #input_cost_per_second=0.0391,
         )
         llm_response = response['choices'][0]['message']['content']
+        token_metrics = {
+            "completion_tokens": response.usage.completion_tokens,
+            "prompt_tokens": response.usage.prompt_tokens,
+            "total_tokens": response.usage.total_tokens
+        }
+
+        try:
+            cost = completion_cost(completion_response=response)
+            request_cost = f"${float(cost):.10f}"
+        except Exception as cost_error:
+            print(f"Cost calculation error: {str(cost_error)}")
+            request_cost = "Model cost not available"
         
         return {
             "llm_response": llm_response,
             "tenant_id": tenant_id,
             "cross_account_role_arn": cross_account_role_arn,
-            "model_id": model
+            "model_id": model,
+            "request_cost": request_cost,
+            "token_metrics": token_metrics
         }
         
     except PermissionDeniedError:

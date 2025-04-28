@@ -207,21 +207,6 @@ Resources:
           ToPort: 80
           CidrIp: !Ref VPCCidr
 
-  # Security Group for SageMaker VPC Endpoint
-  SageMakerVPCEndpointSecurityGroup:
-    Type: AWS::EC2::SecurityGroup
-    Properties:
-      GroupDescription: Security group for SageMaker Runtime VPC Endpoint
-      VpcId: !Ref VPC
-      SecurityGroupIngress:
-        - IpProtocol: tcp
-          FromPort: 443
-          ToPort: 443
-          CidrIp: !Ref VPCCidr
-      Tags:
-        - Key: Name
-          Value: 'sagemaker-endpoint-sg'
-
   # Enhanced IAM Role for SageMaker Notebook Instance
   SageMakerNotebookRole:
     Type: AWS::IAM::Role
@@ -276,7 +261,7 @@ Resources:
         - !Ref PrivateSubnet1
         - !Ref PrivateSubnet2
       SecurityGroupIds: 
-        - !Ref SageMakerVPCEndpointSecurityGroup
+        - !Ref VPCEndpointSecurityGroup
 
   # Security Group for SageMaker Notebook Instance
   NotebookSecurityGroup:

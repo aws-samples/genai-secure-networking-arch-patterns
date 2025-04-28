@@ -8,9 +8,9 @@ read -p "Enter Username: " username
 read -sp "Enter Password: " password
 echo # Add newline after password input
 
-USER_EMAIL=username
-PASSWORD=password
-TENANT="tenant1"
+USER_EMAIL=$username
+PASSWORD=$password
+TENANT="tenant2"
 
 # Get Cognito userpool id from Hub Stack
 USERPOOL_ID=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`UserPoolId`].OutputValue' --output text)

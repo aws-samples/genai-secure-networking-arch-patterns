@@ -8,8 +8,8 @@ read -p "Enter Username: " username
 read -sp "Enter Password: " password
 echo # Add newline after password input
 
-USER_EMAIL=username
-PASSWORD=password
+USER_EMAIL=$username
+PASSWORD=$password
 TENANT="tenant1"
 
 # Get Cognito userpool id from Hub Stack

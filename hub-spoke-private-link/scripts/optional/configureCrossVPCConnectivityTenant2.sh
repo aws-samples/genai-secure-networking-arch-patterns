@@ -132,10 +132,10 @@ wait_for_endpoint_creation() {
         
         echo "Endpoint status: $STATUS"
         
-        if [ "$STATUS" = "Available" ]; then    # Changed from "available" to "Available"
+        if [ "$STATUS" = "Available" ]; then
             echo "VPC endpoint is now active"
             return 0
-        elif [ "$STATUS" = "Failed" ]; then     # Changed from "failed" to "Failed"
+        elif [ "$STATUS" = "Failed" ]; then
             echo "VPC endpoint creation failed"
             return 1
         fi
@@ -148,12 +148,6 @@ wait_for_endpoint_creation() {
 get_endpoint_dns_name() {
     local endpoint_id=$1
     echo "Getting DNS name for VPC endpoint $endpoint_id..."
-    
-    # Print command for debugging
-    echo "Command to execute:"
-    echo aws ec2 describe-vpc-endpoint-associations \
-        --vpc-endpoint-ids "$endpoint_id" \
-        --profile "$SPOKE2_PROFILE"
 
     # Get the DNS name
     DNS_NAME=$(aws ec2 describe-vpc-endpoint-associations \
@@ -167,7 +161,6 @@ get_endpoint_dns_name() {
         return 1
     fi
 
-    echo "DNS Name: $DNS_NAME"
     echo "$DNS_NAME"
 }
 
@@ -230,5 +223,4 @@ main() {
     echo "Endpoint DNS Name: $DNS_NAME"
 }
 
-# Execute main function
 main

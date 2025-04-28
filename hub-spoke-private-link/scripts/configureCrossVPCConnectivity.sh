@@ -154,6 +154,8 @@ get_endpoint_dns_name() {
         echo "Error: Could not retrieve DNS name for endpoint $endpoint_id"
         return 1
     fi
+    
+    echo "$DNS_NAME"
 }
 
 

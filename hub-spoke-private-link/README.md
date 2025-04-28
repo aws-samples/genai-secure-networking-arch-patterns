@@ -40,7 +40,7 @@ Refer to the blog post for architecture overview and design considerations.
 ### For Optional Deployment
 The steps in the optional deployment demonstrate the process of onboarding new tenants that use a SageMaker hosted model.
 - A third AWS account (for the second tenant)
-- Access to deploy `Meta Llama 3.2 1B Instruct` model from SageMaker JumpStart
+- Access to deploy `Meta Llama 3.2 1B Instruct` model from SageMaker JumpStart which requires accepting EULA.
 
 ## Deployment Steps
 
@@ -105,6 +105,7 @@ To deploy the solution, these are the prerequisites that should be installed on 
     ./configureCrossVPCConnectivity.sh
     ```
     The hub stack created in Step 1, created a resource configuration, and shared it as a "resource" in AWS Resource Access Manager in hub account with the spoke account.
+
     This script 
     1. Accepts the RAM share invitation in the spoke account
     2. Creates a resource VPC endpoint (powered by AWS PrivateLink) in the spoke account that points to the resource gateway in the hub account which points to LLM Gateway via an ALB.
@@ -186,19 +187,34 @@ In this section, we provide optional instructions to deploy this architecture to
     ```bash
     ./configureCrossVPCConnectivityTenant2.sh
     ```
-    The hub stack created in Step 1, created a resource configuration, and shared it as a "resource" in AWS Resource Access Manager in hub account with the spoke2 account.
+    The hub stack created in Step 1, created a resource configuration
     This script 
-    1. Accepts the RAM share invitation in the spoke2 account
-    2. Creates a resource VPC endpoint (powered by AWS PrivateLink) in the spoke2 account that points to the resource gateway in the hub account which points to LLM Gateway via an ALB.
+    1. Creates a new "association" for the resource configuration in the hub stack. The principal for this association is the Spoke2 account.
+    2. Accepts the RAM share association invitation in the spoke2 account
+    3. Creates a resource VPC endpoint (powered by AWS PrivateLink) in the spoke2 account that points to the resource gateway in the hub account which points to LLM Gateway via an ALB.
 
     ![Hub RAM share association](./img/optional-ram-share-hub-stack.png)
     ![Spoke2 RAM share association](./img/optional-ram-share-spoke2-stack.png)
 
-3. Deploy llama-3-2-1b-instruct model
-    1. Launch the jupyter environment, navigate to the notebook, and run the cells to deploy the model. 
-    Note: The last cell in the notebook deletes the model.
+3. Setup user for validation
+
+    ```bash
+    ./createCognitoUserT2.sh
+    ./addTenantMappingT2.sh
+    ```
+    These scripts setup resources in the hub account that will be used to validate the private cross-account connectivity to the LLM Gateway for Tenant2
+    1. Creates a user for tenant2
+    2. Creates a tenant mapping table which maps a tenant2 to a cross-account role, and a default model_id.
+    
+4. Deploy llama-3-2-1b-instruct model
+    1. Navigate to the AWS management console for Spoke2 account. Navigate to  Amazon SageMaker AI > Notebooks, open hub-spoke-private-link\scripts\optional\deployModel.ipynb notebook.
+    ![Notebook execution](./img/optional-tenant2-notebook.png)
+    2. Update the code to set the EULA to "True"
+    ![Notebook execution](./img/optional-tenant2-eula.png)
+    3. Run each cells in the notebook to deploy the model. DO NOT yet run the last cell, as it deletes the model and other SageMaker resources. The model deployment takes about 10 minutes to complete.
     ![SageMaker Model deployment](./img/optional-model-deployment.png)
 
+4. 
 ### Validation for optional steps
 In this section we validate connectivity from an EC2 instance (representing a client application) in the spoke account to a Bedrock model in the spoke account.
 
