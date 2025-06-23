@@ -80,11 +80,35 @@ deleteLambdaLayerBucket(){
     echo ""
 }
 
+detachIGW(){
+    echo "Cleaning up public IP resources before IGW detachment"
+    
+    # Delete ALB first
+    ALB_ARN=$(aws cloudformation describe-stack-resources --stack-name "$HUB_STACK_NAME" --profile "$HUB_PROFILE" --logical-resource-id ALB --query "StackResources[0].PhysicalResourceId" --output text 2>/dev/null)
+    if [ "$ALB_ARN" != "None" ] && [ -n "$ALB_ARN" ]; then
+        aws --profile "$HUB_PROFILE" elbv2 delete-load-balancer --load-balancer-arn $ALB_ARN
+    fi
+    
+    # Terminate EC2 instance
+    INSTANCE_ID=$(aws cloudformation describe-stack-resources --stack-name "$HUB_STACK_NAME" --profile "$HUB_PROFILE" --logical-resource-id EC2Instance --query "StackResources[0].PhysicalResourceId" --output text 2>/dev/null)
+    if [ "$INSTANCE_ID" != "None" ] && [ -n "$INSTANCE_ID" ]; then
+        aws --profile "$HUB_PROFILE" ec2 terminate-instances --instance-ids $INSTANCE_ID
+    fi
+    
+    # Wait for public IPs to be released
+    sleep 60
+    
+    # Now detach IGW
+    VPC_ID=$(aws cloudformation describe-stack-resources --stack-name "$HUB_STACK_NAME" --profile "$HUB_PROFILE" --logical-resource-id ConsumerVPC --query "StackResources[0].PhysicalResourceId" --output text)
+    IGW_ID=$(aws cloudformation describe-stack-resources --stack-name "$HUB_STACK_NAME" --profile "$HUB_PROFILE" --logical-resource-id InternetGateway --query "StackResources[0].PhysicalResourceId" --output text)
+    aws --profile "$HUB_PROFILE" ec2 detach-internet-gateway --internet-gateway-id $IGW_ID --vpc-id $VPC_ID
+}
 
 echo "Deleting all resources created in the hub and spoke accounts."
 echo ""
 deleteTGWAttachment
 deleteSpokeResources
+detachIGW
 deleteHubResources
 deleteLambdaLayerBucket
 echo "Cleanup completed!"

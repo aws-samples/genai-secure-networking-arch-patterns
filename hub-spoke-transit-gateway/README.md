@@ -38,10 +38,9 @@ Refer to the blog post for architecture overview and design considerations.
 - An existing Amazon EC2 key pair
 
 ### For Optional Deployment
-The steps in the optional deployment demonstrate the process of onboarding new tenants and configuring an HTTPS listener for the ALB.
+The steps in the optional deployment demonstrate the process of onboarding new tenants
 - A third AWS account (for the second tenant)
 - Access to the `anthropic.claude-3-haiku-20240307-v1:0` model in the third account
-- A domain name with updateable records or a way to verify domain ownership - For configuring the HTTPS listener on the ALB, a certificate is needed which in turn needs a way to validate domain ownership
 
 ## Deployment Steps
 
@@ -115,35 +114,39 @@ To deploy the solution, these are the prerequisites that should be installed on 
     This script downloads and stores the Cognito JSON Web Key Set (JWKS) for [token validation](https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html)
 
 5. Create user in the Cognito userpool for tenant1:
-    Edit the `createCognitoUser.sh` script to add USER_EMAIL and PASSWORD variables, then run:
     ```bash
     ./createCognitoUser.sh
     ```
     ![Customer user attribute Tenant Id](./img/user-attribute-tenantId.png)
 
 ### Validation
-In this section we validate connectivity from a test application in the hub account to the Bedrock model in the spoke account.
+In this section we validate connectivity from a test application (from an EC2 instance representing a client application) in the hub account to the Bedrock model in the spoke account.
 
-1. SSH into the EC2 instance in the hub account
-2. Set up and run the Streamlit application:
-
-    ```bash     
-    #Install the git client:
-    sudo yum install git -y
-
-    #Clone the GitHub repository:
-    git clone git@github.com:aws-samples/genai-secure-networking-arch-patterns.git
-
-    cd genai-secure-patterns/hub-spoke-transit-gateway/streamlit
-    source ./setup-streamlit-env.sh
-
-    #Launch application
-    streamlit run invokeBedrockBackend.py
-    ```
+1. Extract user's ID token to validate connectivity across VPCs.
     
-3. Access the application via browser and test with the created user
+    ```bash
+    ./extractValuesforCurlRequest_tenant1.sh
+    ```
+    This script
+    1. Authenticates the user against the IDP (Cognito) and extracts the Id token.
+    2. Extracts the ALB DNS name, Extracts the llm_uri from the DynamoDB table for that tenant and creates a url
+    3. Extracts the SSM Session Manager URL that will be used to connect to the EC2 instance in the hub account.
+    4. Prints the 2 variables, and the URL to the output so they can be used in the next step.
 
-    ![Validation](./img/user1-validation.png)
+    ![Setting up variables for connectivity testing](./img/user1-validation-setup.png)
+
+2. Validate connectivity
+
+    1. Navigate to the AWS console for the hub account
+    2. Launch the SSM Session Manager using the URL from the previous step 
+    3. Paste the 2 variables from the previous step into the session
+    4. Submit a request to the ALB endpoint. This endpoint points to the tenant specific target group.
+    ```bash
+    curl --location "$ALB_DNS" --header "Content-Type: application/json" --header "Authorization: Bearer $ID_TOKEN" --data '{ "What is Amazon SageMaker. Be concise."}' | python -m json.tool
+    ```
+
+    ![Validating connectivity](./img/user1-validation.png)
+
 
 ### Optional Steps
 In this section, we provide optional instructions to deploy this architecture to a second spoke account for another tenant, and deploy an HTTPS listener for the ALB. Make sure you have reviewed the pre-requistes for these optional steps before proceeding
@@ -170,15 +173,7 @@ In this section, we provide optional instructions to deploy this architecture to
     cd genai-secure-networking-arch-patterns/hub-spoke-transit-gateway/scripts/optional
     ```
 
-3. Edit `deployStacks_tenant2.sh` with credentials for tenant2:
-
-    ```bash
-    USER_EMAIL="<user email for tenant2>"
-    PASSWORD="<password for tenant2>"
-    TENANT="tenant2"
-    ```
-
-4.	Deploy the stack:
+3.	Deploy the stack:
     ```bash
     ./deployStacks_tenant2.sh
     ```
@@ -187,37 +182,21 @@ In this section, we provide optional instructions to deploy this architecture to
 
     ![Tenants mapping](./img/tenant2-mapping.png)
 
-5. Validate routing to the 2nd spoke account.
-
+4. Validate routing to the 2nd spoke account.
+    Extract user's ID token to validate connectivity across VPCs.
+    
+    ```bash
+    ./extractValuesforCurlRequest_tenant2.sh
+    ```
+    Repeat steps from the previous section to launch the SSM session manager, set ALB_DNS and ID_TOKEN variables
+    ```bash
+    curl --location "$ALB_DNS" --header "Content-Type: application/json" --header "Authorization: Bearer $ID_TOKEN" --data '{ "What is Amazon SageMaker. Be concise."}' | python -m json.tool
+    ```
+    
     ![Validation](./img/user2-validation.png)
 
 In this section, we have demonstrated how the requests from users belonging to two different tenants are routed from a central hub account to two different spoke accounts.
 
-#### 2. Configuring an HTTPS listener for the ALB
-
-In this section, we configure an HTTPS listener for the ALB in the hub account. This step needs a public certificate, which in turn needs a domain name that can be used to validate ownership. If these steps are not feasible, skip this section. We already validated connectivity using the ALB HTTP endpoint in a previous section. HTTP connectivity is not recommended for use in a production environment.
-
-1. Request an ACM certificate in the hub account
-2. Edit `createHTTPSListener.sh` with the SSL_CERTIFICATE_ARN
-3. Run the script:
-   ```bash
-   ./createHTTPSListener.sh
-   ```
-    ![https-listener](./img/https-listener.png)
-
-4. Update your domain's DNS record to point to the DNS name of the ALB.
-5. Test HTTPS connectivity. 
-
-    Follow the instructions from earlier to launch the Streamlit application, but pass the domain name as an argument:
-
-    Example : 
-    ```bash
-    streamlit run invokeBedrockBackend.py -- --ALBEndpoint https://subdomain.your_domain.com
-    ```
-
-    ![HTTPS Validation](./img/https-validation.png)
-
-In this section, we have shown how requests can be encrypted in transit between the client application and the ALB. All requests downstream to the ALB are encrypted in transit by default.
 ## Cleanup
 
 1. For optional resources:
@@ -226,9 +205,7 @@ In this section, we have shown how requests can be encrypted in transit between 
     cd genai-secure-patterns/hub-spoke-transit-gateway/scripts/optional
     ./cleanupOptionalStack.sh
     ```
-2. Manually delete the ACM certificate and the DNS record you created.
-
-3. For main stack:
+2. For main stack:
 
     ```bash   
     cd genai-secure-patterns/hub-spoke-transit-gateway/scripts

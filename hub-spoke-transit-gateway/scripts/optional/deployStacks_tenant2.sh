@@ -3,8 +3,15 @@
 # Load the variables from the setenv.sh file
 source ../setenv.sh
 
-USER_EMAIL="<user email for tenant2>"
-PASSWORD="<password for tenant2>"
+# USER_EMAIL="<user email for tenant2>"
+# PASSWORD="<password for tenant2>"
+
+read -p "Enter Username for tenant2: " username
+read -sp "Enter Password for tenant2: " password
+echo # Add newline after password input
+
+USER_EMAIL=$username
+PASSWORD=$password
 TENANT="tenant2"
 
 

@@ -41,7 +41,7 @@ Parameters:
     AllowedPattern: '^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$'
   LatestAmiId:
     Type: 'AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>'
-    Default: '/aws/service/ami-amazon-linux-latest/al2023-ami-minimal-kernel-default-x86_64'
+    Default: '/aws/service/ami-amazon-linux-latest/amzn2-ami-hvm-x86_64-gp2'
   KeyPairName:
     Type: AWS::EC2::KeyPair::KeyName
     Description: Name of an existing EC2 KeyPair to enable SSH access to the instance
@@ -229,7 +229,7 @@ Resources:
                 Resource: '*'
               - Effect: Allow
                 Action: 'ssm:GetParameter'
-                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${JWKSSSMParameter}"
+                Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${JWKSSSMParameterTGW}"
 
 
   StsPolicy:
@@ -264,7 +264,7 @@ Resources:
       Environment:
         Variables:
           tenantMappingLookUpTable: !Ref DynamoDBTable
-          cognitoUserPoolJWKS: !Ref JWKSSSMParameter
+          CognitoUserPoolJWKSTGW: !Ref JWKSSSMParameterTGW
           cognitoUserPoolId: !GetAtt CognitoUserPool.UserPoolId
           cognitoUserPoolClientId: !GetAtt CognitoUserPoolClient.ClientId    
 
@@ -293,7 +293,7 @@ Resources:
           region = os.environ['AWS_REGION']
           region = boto3.session.Session().region_name
 
-          os.environ.get('cognitoUserPoolJWKS', 'default')
+          os.environ.get('CognitoUserPoolJWKSTGW', 'default')
 
           cognitoUserPoolId = os.environ.get('cognitoUserPoolId', 'default')
           cognitoUserPoolClientId = os.environ.get('cognitoUserPoolClientId', 'default')
@@ -304,7 +304,7 @@ Resources:
               #retrieve jwks from an SSM parameter named public_jwks
               endpoint_url='https://ssm.'+region+'.amazonaws.com'
               ssm_client = boto3.client('ssm', region_name=region, endpoint_url=endpoint_url)
-              public_jwks = ssm_client.get_parameter(Name=os.environ.get('cognitoUserPoolJWKS', 'default'), WithDecryption=True)
+              public_jwks = ssm_client.get_parameter(Name=os.environ.get('CognitoUserPoolJWKSTGW', 'default'), WithDecryption=True)
               cognito_jwks = json.loads(public_jwks['Parameter']['Value'])
 
               # Search for the kid in the downloaded public keys
@@ -350,10 +350,17 @@ Resources:
           def lambda_handler(event, context):
               print(event)
               
-              encoded_body = event['body']
-              decoded_bytes = base64.b64decode(encoded_body)
-              decoded_body = decoded_bytes.decode("utf-8")
-              print("decoded_body", decoded_body)
+              body = event['body']
+              try:
+                  if event.get('isBase64Encoded', False):
+                      decoded_bytes = base64.b64decode(body)
+                      decoded_body = decoded_bytes.decode("utf-8")
+                  else:
+                      decoded_body = body
+                  print("decoded_body", decoded_body)
+              except Exception as e:
+                  print(f"Error decoding body: {e}")
+                  decoded_body = body  # Use raw body if decoding fails
 
               # Extract token from the authorization header
               if 'headers' in event and 'authorization' in event['headers']:
@@ -428,11 +435,15 @@ Resources:
                   completion = response_body['results'][0]['outputText']
                   print(completion)
 
-                  #Return the payload as the response body
+                  response_dict = {
+                      'tenantId': tenantId,
+                      'modelId': model_id,
+                      'completion': completion
+                  }
                   return {
                       'statusCode': 200,
                       'headers': {'Content-Type': 'application/json'},
-                      'body': completion
+                      'body': json.dumps(response_dict)
                   }
               else:
                   print("Token is invalid")
@@ -701,7 +712,7 @@ Resources:
     Type: AWS::Cognito::UserPoolClient
     Properties:
       ClientName: !Sub ${ProjectName}-user-pool-client
-      GenerateSecret: true
+      GenerateSecret: false
       UserPoolId: !Ref CognitoUserPool
       AllowedOAuthFlowsUserPoolClient: True
       AllowedOAuthFlows:
@@ -795,6 +806,8 @@ Resources:
             Action:
               - sts:AssumeRole
       Path: /
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: CloudWatchLogs
           PolicyDocument:
@@ -855,16 +868,21 @@ Resources:
         WriteCapacityUnits: 5
 
 ### SSM parameter to store the Cognito User Pool JWKS. This is used to validate JWT Tokens
-  JWKSSSMParameter:
+  JWKSSSMParameterTGW:
     Type: AWS::SSM::Parameter
     Properties:
-      Name: CognitoUserPoolJWKS
+      Name: CognitoUserPoolJWKSTGW
       Type: String
       Value: '{"placeholder": "value"}'
       Description: SSM Parameter to store Cognito User Pool JSON Web Key Set (JWKS) to validate JWT Tokens
 
 
 Outputs:
+  ProviderVpcCIDR:
+    Description: CIDR block for the Provider VPC
+    Value: !Ref ProviderVpcCIDR
+    Export:
+      Name: !Sub "${AWS::StackName}-ProviderVpcCIDR"
   MappingDynamoDBTable:
     Description: The DyanmoDB table to define Tenant to Account Mapping
     Value: !Ref DynamoDBTable
@@ -903,14 +921,14 @@ Outputs:
   HubPrivateRouteTable2:
     Description: Route table for private subnet 2
     Value: !Ref PrivateRouteTable2
-  JWKSSSMParameter:
+  JWKSSSMParameterTGW:
     Description: SSM Parameter to store Cognito User Pool JSON Web Key Set (JWKS) to validate JWT Tokens
-    Value: !Ref JWKSSSMParameter
+    Value: !Ref JWKSSSMParameterTGW
     Export:
-      Name: !Sub "${AWS::StackName}-JWKSSSMParameter"
+      Name: !Sub "${AWS::StackName}-JWKSSSMParameterTGW"
   JWKSParameterArn:
     Description: ARN of the JWKS SSM Parameter
-    Value: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${JWKSSSMParameter}"
+    Value: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${JWKSSSMParameterTGW}"
     Export:
       Name: !Sub "${AWS::StackName}-JWKSParameterArn"
   LambdaLayerBucket:
@@ -952,3 +970,6 @@ Outputs:
     Value: !Ref ALBListener
     Export:
       Name: !Sub "${AWS::StackName}-ALBListenerArn"
+  SSMSessionManagerURL:
+    Description: Session Manager URL to connect to Client App EC2
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${EC2Instance}?region=${AWS::Region}"

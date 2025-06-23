@@ -4,12 +4,26 @@
 source setenv.sh
 
 createLambdaLayerBucket() {
-    echo "Copying lambda layer package to a S3 bucket"
+    echo "Building and uploading lambda layer package to S3 bucket"
     HUB_STACK_NAME_LOWER=${HUB_STACK_NAME,,}
     export ARTIFACT_BUCKET_NAME="${HUB_STACK_NAME_LOWER}-${HUB_ACCOUNT_NUMBER}-lambda-layer"
     aws --profile "$HUB_PROFILE" s3 mb "s3://$ARTIFACT_BUCKET_NAME" --profile "$HUB_PROFILE"
-    aws --profile "$HUB_PROFILE" s3 cp ../layer/jwt_lambda_layer.zip s3://${ARTIFACT_BUCKET_NAME}/layer/
-    echo "Copied lambda layer package to s3://${ARTIFACT_BUCKET_NAME}/layer"
+    
+    # Build the lambda layer
+    cd ../layer
+    #rm -rf python jwt_lambda_layer.zip
+    mkdir -p python
+    pip install -r requirements.txt -t python/
+    zip -r jwt_lambda_layer.zip python/
+    
+    # Upload to S3
+    aws --profile "$HUB_PROFILE" s3 cp jwt_lambda_layer.zip s3://${ARTIFACT_BUCKET_NAME}/layer/
+    
+    # Clean up
+    rm -rf python jwt_lambda_layer.zip
+    cd ../scripts
+    
+    echo "Built and uploaded lambda layer package to s3://${ARTIFACT_BUCKET_NAME}/layer"
     echo ""
 }
 
@@ -17,6 +31,8 @@ createLambdaLayerBucket() {
 # Deploy the Hub Stack
 deployHubStack(){
     echo "Deploying Hub Stack: $HUB_STACK_NAME to account $HUB_ACCOUNT_NUMBER"
+    HUB_STACK_NAME_LOWER=${HUB_STACK_NAME,,}
+    export ARTIFACT_BUCKET_NAME="${HUB_STACK_NAME_LOWER}-${HUB_ACCOUNT_NUMBER}-lambda-layer"
     hub_stack_id=$(aws cloudformation create-stack \
         --stack-name "$HUB_STACK_NAME" \
         --template-body file://../hubResources.yaml \

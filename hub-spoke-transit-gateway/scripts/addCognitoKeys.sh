@@ -7,7 +7,7 @@ source setenv.sh
 USERPOOL_ID=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`CognitoUserPoolId`].OutputValue' --output text)
 
 # Get the SSM parameter that will store the cognito public keys that will validate the JSON Web Token
-JWKS_SSM_PARAM=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`JWKSSSMParameter`].OutputValue' --output text)
+JWKS_SSM_PARAM=$(aws --profile $HUB_PROFILE cloudformation describe-stacks --stack-name $HUB_STACK_NAME --query 'Stacks[0].Outputs[?OutputKey==`JWKSSSMParameterTGW`].OutputValue' --output text)
 
 current_region=$(aws configure get region --profile $HUB_PROFILE)
 
