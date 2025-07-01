@@ -147,7 +147,7 @@ In this section we validate connectivity from a test application (from an EC2 in
 
 
 ### Optional Steps
-In this section, we provide optional instructions to deploy this architecture to a second spoke account for another tenant, and deploy an HTTPS listener for the ALB. Make sure you have reviewed the pre-requistes for these optional steps before proceeding
+In this section, we provide optional instructions to deploy this architecture to a second spoke account for another tenant. Make sure you have reviewed the pre-requistes for these optional steps before proceeding
 
 #### 1. Adding a Second Tenant
 
