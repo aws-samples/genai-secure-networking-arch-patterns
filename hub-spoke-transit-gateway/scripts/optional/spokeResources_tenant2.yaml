@@ -25,6 +25,10 @@ Parameters:
   BedrockModelId:
     Type: String
     Description: "Amazon Base Bedrock ModelId allowed by the VPC endpoint"
+  ProviderVpcCIDR:
+    Type: String
+    Default: "10.3.0.0/16"
+    Description: "CIDR block for the Provider VPC in the Hub account. Used to allow VPCEndpoint traffic only from the hub account."
 
 Metadata: 
   AWS::CloudFormation::Interface: 
@@ -142,7 +146,7 @@ Resources:
       IpProtocol: tcp
       FromPort: 443
       ToPort: 443
-      CidrIp: 0.0.0.0/0
+      CidrIp: !Ref ProviderVpcCIDR
       GroupId: !Ref VPCEndpointSecurityGroup
       
   VPCEndpointBedrockRuntime:
@@ -198,7 +202,7 @@ Resources:
             Action:
               - "bedrock:InvokeModel"
             Resource: 
-              - !Sub 'arn:aws:bedrock:*::foundation-model/${BedrockModelId}'
+              - !Sub 'arn:aws:bedrock:${AWS::Region}::foundation-model/${BedrockModelId}'
 
 
 

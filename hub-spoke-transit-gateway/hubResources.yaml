@@ -244,7 +244,8 @@ Resources:
             Effect: "Allow"
             Action:
               - "sts:AssumeRole"
-            Resource: !Sub "arn:aws:iam::${SpokeAccount}:*"
+            Resource: !Sub "arn:aws:iam::${SpokeAccount}:role/TGW-GenAI-Project-Spoke1-bedrock-hub-assume-role"
+
 
   JWTValidationLambdaLayer:
     Type: "AWS::Lambda::LayerVersion"

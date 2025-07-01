@@ -35,7 +35,6 @@ Refer to the blog post for architecture overview and design considerations.
 - Two AWS accounts: one hub account and one spoke account
 - AWS CLI installed and configured
 - Access to the `amazon.titan-text-lite-v1` model in the spoke account
-- An existing Amazon EC2 key pair
 
 ### For Optional Deployment
 The steps in the optional deployment demonstrate the process of onboarding new tenants
@@ -73,7 +72,6 @@ To deploy the solution, these are the prerequisites that should be installed on 
     # Set the parameter values
     # SPOKE_ACCOUNT_NUMBER="<spoke_account_number>"
     # HUB_ACCOUNT_NUMBER="<hub_account_number>"
-    # KEY_PAIR_NAME="<key_pair>"
     TENANT1_MODEL="amazon.titan-text-lite-v1"
     ```
 
